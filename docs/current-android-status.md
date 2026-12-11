@@ -1,8 +1,20 @@
 # Android testing status
 
-Updated November 14, 2026. This page separates local validation from physical-device and live-service results.
+Updated December 11, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release: v0.2.439
+## Current release v0.2.440
+
+[Release notes](release-notes/v0.2.440.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.440/StS2Launcher-v0.2.440-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.440/StS2Launcher-v0.2.440-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Automated checks | 286 managed tests and 15 deterministic save-safety scenarios passed. |
+| Live Fold test | A saved Steam session connected. Azure accepted a disposable empty save as a ZIP with HTTP 201, Steam committed it, and an ordinary download restored zero bytes. Existing Cloud saves were preserved and the test files were removed. |
+| Release packaging | Build `440001` passed APK contents, Android crypto and update compatibility checks against public `439001` and the Fold candidate `439013`. The packaged Steam transport code and dependencies match that normal candidate. |
+
+Fresh password and Steam Guard sign-in and installation of the final APK on the Fold remain unverified.
+
+## Previous release v0.2.439
 
 [Release notes](release-notes/v0.2.439.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.439/StS2Launcher-v0.2.439-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.439/StS2Launcher-v0.2.439-arm64-v8a.apk.sha256).
 

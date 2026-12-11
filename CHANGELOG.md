@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-11 - v0.2.440 Android Steam connection and empty save uploads
+
+- Request TCP connection servers from the Steam directory on Android using `cmtype=netfilter`.
+- Upload zero-byte saves as ZIP payloads while preserving their original size and SHA-1. A normal download restores the empty file.
+- Verify a live empty-save upload and read-back on the Galaxy Z Fold using a saved Steam session. See the [release notes](docs/release-notes/v0.2.440.md).
+
 ## 2026-11-14 - v0.2.439 mod controls and launcher update checks
 
 - Move Workshop update controls above the installed-mod list and verify first-screen visibility and click routing.
