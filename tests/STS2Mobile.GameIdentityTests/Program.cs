@@ -24,6 +24,8 @@ internal static partial class Program
 
         var tests = new (string Name, Action Run)[]
         {
+            ("Android Steam directory requests TCP servers", AndroidSteamDirectoryRequestsTcpServers),
+            ("Android Steam directory filter preserves other requests", AndroidSteamDirectoryFilterPreservesOtherRequests),
             ("cloud cleanup acknowledges deletion before absence", CloudOwnedCleanupVerifiesAbsenceAfterAcknowledgement),
             ("cloud cleanup checkpoint requires live metadata", CloudPreservationCheckpointRequiresMatchingLiveMetadata),
             ("cloud upload metadata avoids read-back", CloudUploadMetadataAvoidsReadBack),
@@ -36,6 +38,7 @@ internal static partial class Program
             ("cloud upload cancellation drains before discard", CloudUploadCancellationDrainsBeforeDiscard),
             ("cloud upload per-file timeout and batch ownership", CloudUploadPerFileTimeoutAndExclusiveBatch),
             ("cloud upload block order and headers", CloudUploadBlocksPreserveOrderAndHeaders),
+            ("cloud upload empty save ZIP round-trip", CloudUploadEmptySaveRoundTripsAsZip),
             ("cloud upload fallback preserves raw ZIP prefix", CloudUploadFallbackKeepsRawZipPrefix),
             ("cloud upload preserves root failure and drains", CloudUploadFailureKeepsRootAndDrains),
             ("cloud upload late metadata cannot complete", CloudUploadLateMetadataCannotComplete),

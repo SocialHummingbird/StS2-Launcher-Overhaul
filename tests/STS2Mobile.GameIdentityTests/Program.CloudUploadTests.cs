@@ -151,6 +151,27 @@ internal static partial class Program
         True(fixture.SawPost, "The server's POST method must be preserved.");
     }
 
+    private static void CloudUploadEmptySaveRoundTripsAsZip()
+    {
+        using var fixture = new CloudUploadFixture { MetadataMode = "missing-hash" };
+        var file = CloudFile("empty.save", size: 0);
+        Equal(1, CloudBatch(fixture.Transport, new[] { file }).GetAwaiter().GetResult(), "The ZIP body must pass the upload read-back check.");
+
+        var begin = fixture.BeginRequest(file.Path);
+        True(begin.file_size > 0, "An empty save must have a nonempty ZIP upload body.");
+        Equal(0u, begin.raw_file_size, "Steam must receive the original save size.");
+        Equal("DA39A3EE5E6B4B0D3255BFEF95601890AFD80709", Convert.ToHexString(begin.file_sha), "Steam must receive the SHA-1 of the empty save.");
+
+        var remote = new SteamCloudTransport.RemoteFile(file.Path, 0, file.ModifiedAt, string.Empty);
+        var readBack = fixture.Transport.DownloadBytesAsync(remote, default).GetAwaiter().GetResult();
+        Equal(0, readBack.Length, "A normal download must unpack the explicitly empty save.");
+        Equal(2, fixture.Gets, "Upload verification and a separate ordinary download must each read the body.");
+
+        fixture.MetadataMode = "missing-size";
+        var opaqueBody = fixture.Transport.DownloadBytesAsync(remote, default).GetAwaiter().GetResult();
+        Equal((int)begin.file_size, opaqueBody.Length, "An omitted raw size must not be interpreted as an explicitly empty save.");
+    }
+
     private static void CloudUploadFallbackKeepsRawZipPrefix()
     {
         using var fixture = new CloudUploadFixture { MetadataMode = "missing-hash-wire-size" };
@@ -252,6 +273,8 @@ internal static partial class Program
         internal CloudUploadFixture(TimeSpan? timeout = null)
             => Transport = new SteamCloudTransport(this, new HttpClient(new CloudHandler(this)), timeout ?? TimeSpan.FromSeconds(10));
 
+        internal CCloud_ClientBeginFileUpload_Request BeginRequest(string path) => _uploads[path];
+
         public void BeginOperation() { }
         public void EndOperation() { }
         void IDisposable.Dispose() { DisposedWithHttp |= ActiveHttp != 0; ConnectionDisposed = true; }
@@ -296,7 +319,11 @@ internal static partial class Program
                 if (MetadataMode == "bad-hash") response.sha_file = new byte[3];
                 if (MetadataMode == "missing-size") response.Resetraw_file_size();
                 if (MetadataMode == "missing-hash-size-url") { response.Resetraw_file_size(); response.url_host = ""; }
-                if (MetadataMode == "missing-hash-no-url") response.url_host = "";
+                if (MetadataMode == "missing-hash-no-url")
+                {
+                    response.url_host = "";
+                    response.file_size = 0;
+                }
                 if (MetadataMode == "missing-hash-wire-size") response.Resetfile_size();
                 if (MetadataMode.Contains("wrong-size")) response.raw_file_size++;
                 if (MetadataMode == "wrong-hash") response.sha_file![0] ^= 255;

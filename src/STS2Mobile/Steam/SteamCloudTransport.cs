@@ -477,7 +477,10 @@ internal sealed partial class SteamCloudTransport : ISaveRemote
         internal static PreparedUpload Create(UploadFile file)
         {
             var zipped = Compress(file.Bytes);
-            var wireBytes = zipped.Length < file.Bytes.Length ? zipped : file.Bytes;
+            // Azure rejects the Steam-signed PUT when the HTTP body is empty.
+            var wireBytes = file.Bytes.Length == 0 || zipped.Length < file.Bytes.Length
+                ? zipped
+                : file.Bytes;
             var modifiedAt = file.ModifiedAt <= DateTimeOffset.UnixEpoch
                 ? DateTimeOffset.UtcNow
                 : file.ModifiedAt;
@@ -551,8 +554,9 @@ internal sealed partial class SteamCloudTransport : ISaveRemote
         byte[] bytes,
         long? expectedRawSize = null
     )
-        => (expectedRawSize ?? response.raw_file_size) > 0
-            && (expectedRawSize ?? response.raw_file_size) != (expectedRawSize.HasValue ? bytes.LongLength : response.file_size)
+        => (expectedRawSize.HasValue || response.ShouldSerializeraw_file_size())
+            && (expectedRawSize ?? response.raw_file_size)
+                != (expectedRawSize.HasValue ? bytes.LongLength : response.file_size)
             && bytes.Length >= 4
             && bytes[0] == 0x50
             && bytes[1] == 0x4B
