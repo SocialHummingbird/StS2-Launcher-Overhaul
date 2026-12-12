@@ -175,94 +175,6 @@ internal static partial class LauncherDiagnostics
         }
     }
 
-    private enum DiagnosticFileMetadataStyle
-    {
-        MultiLine,
-        Inline,
-    }
-
-    private readonly struct DiagnosticFileSnapshot
-    {
-        private DiagnosticFileSnapshot(FileReadResult read, long bytes, DateTime modifiedUtc)
-        {
-            Read = read;
-            Bytes = bytes;
-            ModifiedUtc = modifiedUtc;
-        }
-
-        private FileReadResult Read { get; }
-        private long Bytes { get; }
-        private DateTime ModifiedUtc { get; }
-        private bool HasText => Read.HasContent();
-        private string Text => Read.ContentText();
-
-        internal static DiagnosticFileSnapshot From(DiagnosticFile file)
-        {
-            var read = file.Read();
-            if (!read.HasContent())
-                return new DiagnosticFileSnapshot(read, bytes: 0, modifiedUtc: default);
-            var info = file.Info();
-            return new DiagnosticFileSnapshot(read, info.Length, info.LastWriteTimeUtc);
-        }
-
-        private void AppendContents(StringBuilder sb)
-        {
-            sb.AppendLine(Text);
-        }
-
-        internal void AppendContentsSection(StringBuilder sb)
-        {
-            if (AppendReadStatusIfNoText(sb))
-            {
-                sb.AppendLine();
-                return;
-            }
-
-            AppendMetadata(sb, DiagnosticFileMetadataStyle.Inline);
-            sb.AppendLine("  contents:");
-            AppendContents(sb);
-            sb.AppendLine();
-        }
-
-        internal void AppendSummary(StringBuilder sb, DiagnosticFile file, long inlineContentLimit)
-        {
-            sb.AppendLine(file.SummaryLine());
-            if (AppendReadStatusIfNoText(sb))
-                return;
-            AppendMetadata(sb, DiagnosticFileMetadataStyle.MultiLine);
-            AppendInlineContentsIfSmall(sb, inlineContentLimit);
-        }
-
-        private void AppendInlineContentsIfSmall(StringBuilder sb, long inlineContentLimit)
-        {
-            if (Bytes <= inlineContentLimit)
-                sb.AppendLine($"  contents={SingleLine(Text)}");
-        }
-
-        private void AppendMetadata(StringBuilder sb, DiagnosticFileMetadataStyle style)
-        {
-            if (style == DiagnosticFileMetadataStyle.Inline)
-            {
-                sb.AppendLine($"  exists=True bytes={Bytes} modifiedUtc={ModifiedUtc:O}");
-                return;
-            }
-
-            sb.AppendLine("  exists=True");
-            sb.AppendLine($"  bytes={Bytes}");
-            sb.AppendLine($"  modifiedUtc={ModifiedUtc:O}");
-        }
-
-        private bool AppendReadStatusIfNoText(StringBuilder sb)
-        {
-            if (HasText)
-                return false;
-            Read.AppendFileStatus(sb);
-            return true;
-        }
-
-        private static string SingleLine(string text) => text.Replace('\n', ' ').Replace('\r', ' ');
-    }
-
     private readonly struct FileReadResult
     {
         private enum ReadState
@@ -300,12 +212,6 @@ internal static partial class LauncherDiagnostics
             file.AppendContentsSection(sb);
     }
 
-    private static void AppendFileSummaries(StringBuilder sb, IEnumerable<DiagnosticFile> files, long inlineContentLimit)
-    {
-        foreach (var file in files)
-            file.AppendSummary(sb, inlineContentLimit);
-    }
-
     private static FileReadResult ReadFileText(string path)
     {
         try
@@ -339,15 +245,34 @@ internal static partial class LauncherDiagnostics
         private string Path { get; }
 
         internal void AppendHeader(StringBuilder sb) => sb.AppendLine(Header(Label, Path));
-        internal void AppendSummary(StringBuilder sb, long inlineContentLimit)
+        internal void AppendSummary(StringBuilder sb, int inlineContentLimit)
         {
+            AppendHeader(sb);
             try
             {
-                DiagnosticFileSnapshot.From(this).AppendSummary(sb, this, inlineContentLimit);
+                var info = new FileInfo(Path);
+                if (!info.Exists)
+                {
+                    sb.AppendLine("  exists=False");
+                    return;
+                }
+
+                sb.AppendLine("  exists=True");
+                sb.AppendLine($"  bytes={info.Length}");
+                sb.AppendLine($"  modifiedUtc={info.LastWriteTimeUtc:O}");
+                if (inlineContentLimit <= 0 || info.Length > inlineContentLimit)
+                    return;
+
+                // Bound the read even if a log grows after the metadata check.
+                using var reader = System.IO.File.OpenText(Path);
+                var buffer = new char[info.Length];
+                var count = reader.ReadBlock(buffer, 0, buffer.Length);
+                var text = new string(buffer, 0, count).Replace('\n', ' ').Replace('\r', ' ');
+                sb.AppendLine($"  contents={text}");
             }
             catch (Exception ex)
             {
-                sb.AppendLine(InspectFailedMessage(ex));
+                sb.AppendLine($"  failed={ex.Message}");
             }
         }
 
@@ -356,7 +281,19 @@ internal static partial class LauncherDiagnostics
             AppendHeader(sb);
             try
             {
-                DiagnosticFileSnapshot.From(this).AppendContentsSection(sb);
+                var read = Read();
+                if (read.HasContent())
+                {
+                    var info = new FileInfo(Path);
+                    sb.AppendLine($"  exists=True bytes={info.Length} modifiedUtc={info.LastWriteTimeUtc:O}");
+                    sb.AppendLine("  contents:");
+                    sb.AppendLine(read.ContentText());
+                }
+                else
+                {
+                    read.AppendFileStatus(sb);
+                }
+                sb.AppendLine();
             }
             catch (Exception ex)
             {
@@ -365,10 +302,7 @@ internal static partial class LauncherDiagnostics
             }
         }
 
-        private string InspectFailedMessage(Exception ex) => $"{Label}: failed to inspect {Path}: {ex.Message}";
-        internal FileInfo Info() => new(Path);
         internal FileReadResult Read() => ReadFileText(Path);
-        internal string SummaryLine() => $"{Label}: {Path}";
         internal void WriteAllText(string text) => System.IO.File.WriteAllText(Path, text);
     }
 

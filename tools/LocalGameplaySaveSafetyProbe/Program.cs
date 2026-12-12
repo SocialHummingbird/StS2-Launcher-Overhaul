@@ -35,6 +35,10 @@ internal static class Program
             SaveStatusPresentationDistinguishesFourTruthfulStatesAsync
         );
         await RunAsync(
+            "sync failures log the stage and safe error codes",
+            SyncFailureDiagnosticsAsync
+        );
+        await RunAsync(
             "interrupted Pull leaves local saves intact",
             InterruptedPullLeavesLocalSavesIntactAsync
         );
@@ -70,7 +74,7 @@ internal static class Program
         await RunAsync("partial upload batch preserves baseline and gates deletions", PartialUploadBatchPreservesRecoveryAsync);
         await RunAsync("gameplay changes during upload batch stay pending", GameplayChangesDuringBatchAsync);
         await RunAsync("credential refresh waits for upload batch", CredentialsWaitForBatchAsync);
-        Console.WriteLine($"Focused local-save, synchronization, mod, version, and startup probe passed {_passed}/15 scenarios.");
+        Console.WriteLine($"Focused local-save, synchronization, mod, version, and startup probe passed {_passed}/16 scenarios.");
         Console.WriteLine(
             "Scope: FakeSaveRemote validates deterministic synchronization behavior only; it does not prove Steam Cloud or Android transport."
         );
@@ -577,6 +581,47 @@ internal static class Program
         }
         finally
         {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static async Task SyncFailureDiagnosticsAsync()
+    {
+        var root = NewTempDirectory();
+        var messages = new List<string>();
+        PatchHelper.LogEmitted += messages.Add;
+        try
+        {
+            const string path = "private-profile/secret.save";
+            var remote = new FakeSaveRemote((path, Bytes("private-save-data")));
+            var service = new SaveSyncService(new AndroidLocalSaveStore(root), remote);
+            remote.FailNextEnumerationOffline();
+            var offline = await ReconcileAsync(service);
+            Expect(offline.FailureKind == SaveSyncService.SyncFailureKind.Offline
+                && messages.Any(line => line.Contains("stage=enumerate") && line.Contains("NetworkDown")),
+                "A failed listing must identify the socket error and enumeration stage.");
+
+            messages.Clear();
+            remote.InterruptNextDownload(path, new IOException("private-account", new HttpRequestException(
+                "https://example.invalid/?token=secret-token", null, System.Net.HttpStatusCode.Forbidden)));
+            var failed = await ReconcileAsync(service);
+            Expect(!failed.Success && messages.Any(line => line.Contains("request=Reconcile")
+                && line.Contains("stage=pull") && line.Contains("http=403")),
+                "An automatic choice to pull must identify the transfer and nested HTTP failure.");
+            var log = string.Join('\n', messages);
+            Expect(!log.Contains("private-") && !log.Contains("secret") && !log.Contains("example.invalid"),
+                "Failure diagnostics must omit save paths, contents, account details and signed URLs.");
+
+            messages.Clear();
+            remote.InterruptNextDownload(path, new SteamLogonFailedException(EResult.Expired));
+            var expired = await ReconcileAsync(service);
+            Expect(expired.FailureKind == SaveSyncService.SyncFailureKind.Authentication
+                && messages.Any(line => line.Contains("steam=Expired")),
+                "An expired Steam login must retain its result code and sign-in prompt.");
+        }
+        finally
+        {
+            PatchHelper.LogEmitted -= messages.Add;
             Directory.Delete(root, recursive: true);
         }
     }
@@ -1526,7 +1571,7 @@ internal static class Program
     {
         private readonly object _gate = new();
         private readonly Dictionary<string, byte[]> _files = new(StringComparer.Ordinal);
-        private string? _interruptedDownloadPath;
+        private (string Path, Exception Error)? _interruptedDownload;
         private bool _failNextUpload;
         private bool _failNextEnumerationOffline;
         private bool _holdNextUpload;
@@ -1594,10 +1639,10 @@ internal static class Program
                 _failNextEnumerationOffline = true;
         }
 
-        internal void InterruptNextDownload(string path)
+        internal void InterruptNextDownload(string path, Exception? error = null)
         {
             lock (_gate)
-                _interruptedDownloadPath = Canonical(path);
+                _interruptedDownload = (Canonical(path), error ?? new IOException("Fake staged-download interruption"));
         }
 
         internal void HoldNextUpload()
@@ -1662,16 +1707,10 @@ internal static class Program
             {
                 _downloadCount++;
                 var path = Canonical(file.Path);
-                if (
-                    string.Equals(
-                        _interruptedDownloadPath,
-                        path,
-                        StringComparison.Ordinal
-                    )
-                )
+                if (_interruptedDownload is { } failure && failure.Path == path)
                 {
-                    _interruptedDownloadPath = null;
-                    throw new IOException("Fake staged-download interruption");
+                    _interruptedDownload = null;
+                    throw failure.Error;
                 }
                 return Task.FromResult(_files[path].ToArray());
             }

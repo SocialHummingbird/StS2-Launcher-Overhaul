@@ -76,6 +76,31 @@ internal static partial class Program
         }
     }
 
+    private static void CloudUploadAbortDiagnostics()
+    {
+        using var fixture = new CloudUploadFixture
+        {
+            FailHttp = true,
+            BlockFailedNotice = () => throw new IOException("https://example.invalid/?token=private-token"),
+        };
+        var messages = new ConcurrentQueue<string>();
+        PatchHelper.LogEmitted += messages.Enqueue;
+        try
+        {
+            var failure = Throws<HttpRequestException>(() =>
+                CloudBatch(fixture.Transport, new[] { CloudFile("private-profile.save") }).GetAwaiter().GetResult());
+            Equal(HttpStatusCode.ServiceUnavailable, failure.StatusCode, "The original upload error must survive a failed abort.");
+            True(messages.Any(line => line.Contains("abort upload") && line.Contains("IOException")),
+                "The abort failure must identify the error type.");
+            True(!messages.Any(line => line.Contains("private-") || line.Contains("example.invalid")),
+                "A failed abort must not log a filename or an exception containing a signed URL.");
+        }
+        finally
+        {
+            PatchHelper.LogEmitted -= messages.Enqueue;
+        }
+    }
+
     private static void CloudUploadNormalizesBeforeAnyWrite()
     {
         using var fixture = new CloudUploadFixture();

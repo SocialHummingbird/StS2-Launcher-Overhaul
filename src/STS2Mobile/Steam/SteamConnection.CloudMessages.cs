@@ -34,9 +34,12 @@ internal sealed partial class SteamConnection
                 cancellationToken
             ).ConfigureAwait(false);
             if (response.Result != EResult.OK)
+            {
+                PatchHelper.Log($"[Cloud] {method} returned {response.Result}");
                 throw new InvalidOperationException(
                     $"Cloud.{method} failed: {response.Result}"
                 );
+            }
 
             return response.Body;
         }
@@ -105,7 +108,7 @@ internal sealed partial class SteamConnection
         }
         catch (Exception ex)
         {
-            PatchHelper.Log($"[Cloud] Disconnect after Cloud.{method} failed: {ex.Message}");
+            PatchHelper.Log($"[Cloud] Disconnect after Cloud.{method} failed: {ex.GetType().Name}");
         }
     }
 }

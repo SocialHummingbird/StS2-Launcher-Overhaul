@@ -165,9 +165,11 @@ internal static partial class LauncherDiagnostics
         AppendAndroidBridgeSection(sb, dataDir);
     }
 
-    private static void AppendDiagnosticReportFiles(StringBuilder sb, string dataDir)
+    internal static void AppendDiagnosticReportFiles(StringBuilder sb, string dataDir)
     {
-        AppendFileSummaries(sb, DiagnosticReportFiles(dataDir), inlineContentLimit: 4096);
+        foreach (var file in DiagnosticReportFiles(dataDir))
+            file.AppendSummary(sb, inlineContentLimit: 4096);
+        GamePck(dataDir).AppendSummary(sb, inlineContentLimit: 0);
         foreach (var directory in DiagnosticReportDirectories(dataDir))
             AppendDirectoryListing(sb, directory);
     }
@@ -184,7 +186,6 @@ internal static partial class LauncherDiagnostics
         yield return new DiagnosticFile("Workshop sync manifest", AppPaths.WorkshopManifestPath(dataDir));
         yield return new DiagnosticFile("Workshop clear marker", AppPaths.WorkshopClearMarkerPath(dataDir));
         yield return BootstrapTrace();
-        yield return GamePck(dataDir);
     }
 
     private static IEnumerable<DiagnosticFile> StartupStateFiles(string dataDir)

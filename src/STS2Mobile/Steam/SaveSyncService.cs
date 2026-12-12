@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -597,6 +598,7 @@ internal sealed class SaveSyncService
             return Canceled();
         }
 
+        var stage = "credentials";
         try
         {
             ApplyPendingCredentials();
@@ -608,15 +610,19 @@ internal sealed class SaveSyncService
                     SyncFailureKind.Authentication
                 ).ConfigureAwait(false);
 
+            stage = "enumerate";
             var transport = GetTransport();
             var remoteFiles = await transport.EnumerateAsync(cancellationToken)
                 .ConfigureAwait(false);
+            stage = "local-snapshot";
             var local = CaptureStableLocalSet(out var capturedLocalVersion);
+            stage = "remote-snapshot";
             var remote = await CaptureRemoteSetAsync(
                 transport,
                 remoteFiles,
                 cancellationToken
             ).ConfigureAwait(false);
+            stage = "reconcile";
             var state = CurrentState();
             var decision = Decide(
                 state,
@@ -677,6 +683,7 @@ internal sealed class SaveSyncService
 
             if (decision.Outcome == SyncOutcome.NoChange)
             {
+                stage = "save-state";
                 if (
                     state.LastLocalManifest != null
                     && !state.LocalChangesWaitingToUpload
@@ -739,6 +746,7 @@ internal sealed class SaveSyncService
 
             if (decision.Outcome == SyncOutcome.Pull)
             {
+                stage = "pull";
                 var pulled = await PullSteamToLocalTransactionAsync(
                     transport,
                     remote,
@@ -755,11 +763,13 @@ internal sealed class SaveSyncService
                 );
             }
 
+            stage = "save-state";
             await WriteStateAsync(
                 interruptedState,
                 cancellationToken
             ).ConfigureAwait(false);
 
+            stage = "push";
             var transferred = await MirrorLocalToSteamAsync(
                 transport,
                 local,
@@ -767,6 +777,7 @@ internal sealed class SaveSyncService
                 cancellationToken
             ).ConfigureAwait(false);
 
+            stage = "save-state";
             await WriteCompletedStateAsync(
                 local.Manifest,
                 capturedLocalVersion,
@@ -795,7 +806,7 @@ internal sealed class SaveSyncService
         {
             ResetTransport();
             PatchHelper.Log(
-                $"[Cloud] Save synchronization failed: {ex.GetType().Name}"
+                $"[Cloud] Save synchronization failed: request={request} stage={stage} error={FailureDetails(ex)}"
             );
             return await FailedAsync(
                 ex.GetType().Name,
@@ -2037,6 +2048,34 @@ internal sealed class SaveSyncService
             0,
             "Save synchronization canceled"
         );
+    }
+
+    private static string FailureDetails(Exception exception)
+    {
+        // Exception messages can include save paths, account names and signed URLs.
+        var details = new StringBuilder();
+        for (var error = exception; error != null; error = error.InnerException)
+        {
+            if (details.Length != 0)
+                details.Append(" -> ");
+            details.Append(error.GetType().Name);
+            switch (error)
+            {
+                case SteamLogonFailedException login:
+                    details.Append($" steam={login.Result}");
+                    break;
+                case HttpRequestException { StatusCode: { } status }:
+                    details.Append($" http={(int)status}");
+                    break;
+                case HttpRequestException http:
+                    details.Append($" network={http.HttpRequestError}");
+                    break;
+                case SocketException socket:
+                    details.Append($" socket={socket.SocketErrorCode}");
+                    break;
+            }
+        }
+        return details.ToString();
     }
 
     internal static SyncFailureKind FailureKindFor(Exception exception)

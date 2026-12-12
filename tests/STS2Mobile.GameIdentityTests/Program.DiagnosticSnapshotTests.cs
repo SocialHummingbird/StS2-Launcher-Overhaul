@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using STS2Mobile.Launcher;
 
@@ -8,6 +9,32 @@ namespace STS2Mobile.GameIdentityTests;
 
 internal static partial class Program
 {
+    private static void DiagnosticReportBoundsFileReads()
+    {
+        using var preview = new TestPreviewData();
+        using var fixture = GameInstallFixture.Create("public");
+        var marker = Path.Combine(fixture.DataDir, LauncherStorageNames.StartupMarker);
+        var trace = Path.Combine(fixture.DataDir, LauncherStorageNames.PostStartupTrace);
+        File.WriteAllText(marker, "ok\n" + new string('a', 4093));
+        using var large = File.Open(trace, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        large.SetLength(4097);
+        // Even an incomplete archive small enough to inline must stay binary.
+        using var pck = File.Open(fixture.PckPath, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var report = new StringBuilder();
+        LauncherDiagnostics.AppendDiagnosticReportFiles(report, fixture.DataDir);
+        var text = report.ToString().ReplaceLineEndings("\n");
+        True(!text.Contains("  failed="), "Reading a locked attachment after reporting its size is still a failure.");
+        True(text.Contains($"Game PCK: {fixture.PckPath}\n  exists=True\n  bytes={pck.Length}\n  modifiedUtc="),
+            "The archive must be summarized without opening it.");
+        True(text.Contains($"Post-startup trace: {trace}\n  exists=True\n  bytes=4097\n  modifiedUtc="),
+            "Files above the inline limit must only need metadata.");
+        True(text.Contains("  contents=ok " + new string('a', 4093)),
+            "A 4096-byte text marker must still be included with line breaks flattened.");
+        True(text.Contains($"Startup context: {Path.Combine(fixture.DataDir, LauncherStorageNames.StartupContext)}\n  exists=False"),
+            "A missing attachment must be reported as absent.");
+    }
+
     private static void DiagnosticCacheSnapshotSurvivesReplacement()
     {
         using var fixture = GameInstallFixture.Create();

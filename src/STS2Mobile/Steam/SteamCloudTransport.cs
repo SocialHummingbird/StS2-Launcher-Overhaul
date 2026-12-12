@@ -399,7 +399,7 @@ internal sealed partial class SteamCloudTransport : ISaveRemote
         }
         catch (Exception ex)
         {
-            PatchHelper.Log($"[Cloud] Failed to abort upload for {upload.Path}: {ex.Message}");
+            PatchHelper.Log($"[Cloud] Failed to abort upload: {ex.GetType().Name}");
         }
     }
 
