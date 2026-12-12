@@ -8,7 +8,6 @@ namespace STS2Mobile.Launcher;
 // rendering them in a SubViewport, then writing a version marker to skip on future launches.
 internal sealed partial class ShaderWarmupScreen : Control
 {
-    private const int WarmupVersion = 9;
     private const int WarmupTimeBudgetSeconds = 90;
     private const int WatchdogWarningSeconds = 45;
     private TaskCompletionSource<bool> _tcs;
@@ -16,10 +15,10 @@ internal sealed partial class ShaderWarmupScreen : Control
     private Label _detailLabel;
     private ProgressBar _progressBar;
     private volatile bool _warmupFinished;
-    private bool _previousRenderCrashSuspected;
-    internal async Task RunAsync()
+    internal async Task RunAsync(ShaderWarmupMarker marker)
     {
-        _previousRenderCrashSuspected = PreviousWarmupStatusSuggestsRenderCrash();
+        _marker = marker;
+        AppendDeviceDiagnostics(_deviceDiagnostics);
         _tcs = new TaskCompletionSource<bool>();
         Initialize();
         await _tcs.Task;
@@ -27,7 +26,6 @@ internal sealed partial class ShaderWarmupScreen : Control
 
     private async Task RunWarmupAsync(LauncherMonotonicDeadline deadline)
     {
-        bool previousRenderCrashSuspected = _previousRenderCrashSuspected;
         var warmup = CreateWarmupRun(deadline);
         WriteWarmupStatus("collecting", "Collecting shader warmup materials");
         var scan = await CollectWarmupMaterialsAsync(warmup.Tree, warmup.Progress, warmup.Deadline);
@@ -35,8 +33,8 @@ internal sealed partial class ShaderWarmupScreen : Control
         if (warmup.IsOverBudget)
         {
             warmup.CompletePartialAndReport(0, materials.Count);
-            MarkWarmupComplete();
-            WriteWarmupStatus("completed-deadline", $"Shader warmup reached its {WarmupTimeBudgetSeconds}s deadline after collecting {materials.Count} materials; continuing startup", MergeEvidence(new[] { $"Elapsed ms: {warmup.ElapsedMilliseconds}", "Classification: hard deadline reached during resource scan", }, scan.Diagnostics.ToEvidenceLines()));
+            _marker.Record(limited: true);
+            WriteWarmupStatus("deadline-before-render", $"Shader warmup reached its {WarmupTimeBudgetSeconds}s deadline after collecting {materials.Count} materials; continuing startup", MergeEvidence(new[] { $"Elapsed ms: {warmup.ElapsedMilliseconds}", "Classification: hard deadline reached during resource scan", }, scan.Diagnostics.ToEvidenceLines()));
             PatchHelper.Log(Message.TimeBudgetReached(WarmupTimeBudgetSeconds));
             return;
         }
@@ -44,23 +42,23 @@ internal sealed partial class ShaderWarmupScreen : Control
         if (materials.Count == 0)
         {
             WriteWarmupStatus("completed", "No shader warmup materials found", scan.Diagnostics.ToEvidenceLines());
-            MarkWarmupComplete();
+            _marker.Record(limited: false);
             return;
         }
 
-        var renderPlan = ShaderWarmupRenderPlan.ForMaterialCount(materials.Count, previousRenderCrashSuspected);
+        var renderPlan = ShaderWarmupRenderPlan.ForMaterialCount(materials.Count, _marker.Interrupted);
         WriteWarmupStatus("rendering", $"Rendering {renderPlan.TargetMaterialCount} of {materials.Count} shader warmup materials using plan {renderPlan.Name}", renderPlan.ToEvidenceLines());
         int rendered = await RenderWarmupMaterialsAsync(warmup.Tree, warmup.Progress, materials, renderPlan, warmup.Deadline);
         if (rendered < materials.Count)
         {
             warmup.CompletePartialAndReport(rendered, materials.Count);
-            MarkWarmupComplete();
-            WriteWarmupStatus("completed-partial", $"Rendered {rendered} of {materials.Count} shader warmup materials before the {WarmupTimeBudgetSeconds}s budget", MergeEvidence(new[] { $"Elapsed ms: {warmup.ElapsedMilliseconds}", $"Classification: {renderPlan.CompletionClassification()}", }, renderPlan.ToEvidenceLines(), scan.Diagnostics.ToEvidenceLines()));
+            _marker.Record(limited: true);
+            WriteWarmupStatus("limited", $"Rendered {rendered} of {materials.Count} shader warmup materials before the {WarmupTimeBudgetSeconds}s budget", MergeEvidence(new[] { $"Elapsed ms: {warmup.ElapsedMilliseconds}", $"Classification: {(rendered < renderPlan.TargetMaterialCount ? "rendering deadline" : renderPlan.CompletionClassification())}", }, renderPlan.ToEvidenceLines(), scan.Diagnostics.ToEvidenceLines()));
             return;
         }
 
         warmup.CompleteAndReport(rendered);
-        MarkWarmupComplete();
+        _marker.Record(limited: false);
         WriteWarmupStatus("completed", $"Rendered {rendered} shader warmup materials", MergeEvidence(new[] { $"Elapsed ms: {warmup.ElapsedMilliseconds}", $"Classification: {renderPlan.CompletionClassification()}", }, renderPlan.ToEvidenceLines(), scan.Diagnostics.ToEvidenceLines()));
     }
 
@@ -82,7 +80,6 @@ internal sealed partial class ShaderWarmupScreen : Control
         return await renderer.RenderAsync(materials);
     }
 
-    private static void MarkWarmupComplete() => WriteWarmupVersion();
     private readonly struct ShaderWarmupRenderPlan
     {
         private const int DefaultBatchSize = 8;

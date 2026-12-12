@@ -12,7 +12,7 @@ internal sealed partial class ShaderWarmupScreen
         private const int TextureWidth = 1;
         private const int ViewportHeight = 64;
         private const int ViewportWidth = 64;
-        private readonly Control _parent;
+        private readonly ShaderWarmupScreen _parent;
         private readonly SceneTree _tree;
         private readonly ShaderWarmupProgress _progress;
         private readonly ShaderWarmupRenderPlan _renderPlan;
@@ -29,7 +29,7 @@ internal sealed partial class ShaderWarmupScreen
             internal int End { get; }
         }
 
-        private ShaderWarmupRenderer(Control parent, SceneTree tree, ShaderWarmupProgress progress, ShaderWarmupRenderPlan renderPlan, LauncherMonotonicDeadline deadline)
+        private ShaderWarmupRenderer(ShaderWarmupScreen parent, SceneTree tree, ShaderWarmupProgress progress, ShaderWarmupRenderPlan renderPlan, LauncherMonotonicDeadline deadline)
         {
             _parent = parent;
             _tree = tree;
@@ -38,7 +38,7 @@ internal sealed partial class ShaderWarmupScreen
             _deadline = deadline;
         }
 
-        internal static ShaderWarmupRenderer ForScreen(Control parent, SceneTree tree, ShaderWarmupProgress progress, ShaderWarmupRenderPlan renderPlan, LauncherMonotonicDeadline deadline) => new(parent, tree, progress, renderPlan, deadline);
+        internal static ShaderWarmupRenderer ForScreen(ShaderWarmupScreen parent, SceneTree tree, ShaderWarmupProgress progress, ShaderWarmupRenderPlan renderPlan, LauncherMonotonicDeadline deadline) => new(parent, tree, progress, renderPlan, deadline);
         internal async Task<int> RenderAsync(List<WarmupMaterial> materials)
         {
             var viewport = CreateViewport();
@@ -67,7 +67,8 @@ internal sealed partial class ShaderWarmupScreen
                 }
 
                 var batch = new WarmupRenderBatch(i, Math.Min(i + _renderPlan.BatchSize, target));
-                WriteWarmupStatus("rendering-batch", $"Rendering shader warmup materials {batch.Start + 1}-{batch.End} of {total} using plan {_renderPlan.Name}", _renderPlan.ToEvidenceLines());
+                if (ShaderWarmupMarker.ShouldCheckpoint(i / _renderPlan.BatchSize))
+                    _parent.WriteWarmupStatus("rendering-batch", $"Rendering shader warmup materials {batch.Start + 1}-{batch.End} of {total} using plan {_renderPlan.Name}", _renderPlan.ToEvidenceLines());
                 var batchNodes = AddBatchNodes(viewport, whiteTexture, materials, batch);
                 try
                 {

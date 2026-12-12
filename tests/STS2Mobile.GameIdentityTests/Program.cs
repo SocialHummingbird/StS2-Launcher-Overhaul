@@ -188,6 +188,8 @@ internal static partial class Program
             ("late bridge timeout drains started file ownership", BridgeTimeoutDrainsRunningWork),
             ("launch routing rechecks the selected archive", LauncherInstallRoutingRechecksChanges),
             ("restored save boundary respects Safe Start and drains before reading", RestoredSaveBoundaryReadsOnce),
+            ("warmup markers follow renderer and mounted identity", WarmupMarkersMatchMountedGameAndRenderer),
+            ("warmup batches retain eight checkpoints across 128 batches", WarmupBatchCheckpoints),
             ("restart request validates durable identity and age", RestartRequestValidation),
             ("launch operation owns startup and ignores late success", LaunchOperationLateSuccess),
             ("launch operation observes late faults", LaunchOperationLateFault),

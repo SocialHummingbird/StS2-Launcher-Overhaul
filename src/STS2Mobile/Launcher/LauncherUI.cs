@@ -22,6 +22,7 @@ internal sealed partial class LauncherUI : Control
 
     internal void SetGameMode(bool inGameMode) => _inGameMode = inGameMode;
 
+    internal string MountedGameIdentity => _model.MountedLaunch?.GameIdentityId;
     internal Task<bool> WaitForLaunch() => _model.WaitForLaunch();
 
     internal void RestoreAfterFailedHandoff(string attemptId)

@@ -13,26 +13,13 @@ internal static partial class LauncherStartupFlow
             return;
         }
 
-        if (!ShaderWarmupScreen.NeedsWarmup())
-            return;
+        var marker = ShaderWarmupMarker.ForCurrentDevice(startup.GameIdentity);
+        if (!marker.NeedsWarmup()) return;
 
-        await RunShaderWarmupWithStatusAsync(startup);
-    }
-
-    private static async Task RunShaderWarmupWithStatusAsync(StartupContext startup)
-    {
         startup.SetPhase(PhaseShaderWarmup, "Warming shaders...");
-        PatchHelper.Log("Shader warmup starting");
-
-        await RunShaderWarmupAsync(startup);
-        PatchHelper.Log("Shader warmup complete");
-    }
-
-    private static async Task RunShaderWarmupAsync(StartupContext startup)
-    {
         var presentation = startup.ShowShaderWarmup();
         await ShaderWarmupPresentationRun.ExecuteAsync(
-            presentation.RunAsync,
+            () => presentation.RunAsync(marker),
             presentation.QueueFree
         );
     }

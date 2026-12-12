@@ -4,75 +4,69 @@ using System.IO;
 using Godot;
 
 namespace STS2Mobile.Launcher;
+internal sealed class ShaderWarmupMarker
+{
+    internal const int Version = 10;
+    private readonly string _key;
+    private readonly string _path;
+    internal string StatusPath { get; }
+    internal bool Interrupted { get; private set; }
+
+    internal ShaderWarmupMarker(string directory, string identity, string renderer)
+    {
+        _key = string.IsNullOrWhiteSpace(identity) ? null : $"{Version}|{identity}|{renderer}";
+        _path = Path.Combine(directory, LauncherStorageNames.ShaderWarmupVersion);
+        StatusPath = Path.Combine(directory, LauncherStorageNames.ShaderWarmupStatus);
+    }
+
+    internal static ShaderWarmupMarker ForCurrentDevice(string identity)
+        => new(OS.GetUserDataDir(), identity, $"{RenderingServer.GetCurrentRenderingDriverName()}|{RenderingServer.GetCurrentRenderingMethod()}|{RenderingServer.GetVideoAdapterName()}|{LauncherPreferences.ReadRendererMode()}");
+
+    internal bool NeedsWarmup()
+    {
+        Interrupted = false;
+        try
+        {
+            if (File.Exists(StatusPath))
+            {
+                var status = File.ReadAllText(StatusPath);
+                Interrupted = status.Contains("Status: rendering", StringComparison.OrdinalIgnoreCase)
+                    || status.Contains("Status: watchdog-warning", StringComparison.OrdinalIgnoreCase);
+            }
+            if (Interrupted || _key == null || !File.Exists(_path)) return true;
+            var marker = File.ReadAllText(_path).Trim();
+            // A budget-limited run is reusable for this configuration, without claiming it finished.
+            return marker != $"complete|{_key}" && marker != $"limited|{_key}";
+        }
+        catch (Exception error)
+        {
+            PatchHelper.Log($"[ShaderWarmup] Marker check failed: {error.Message}");
+            return true;
+        }
+    }
+
+    internal void Record(bool limited)
+    {
+        if (_key == null) return;
+        try
+        {
+            File.WriteAllText(_path, (limited ? "limited|" : "complete|") + _key);
+        }
+        catch (Exception error)
+        {
+            PatchHelper.Log($"[ShaderWarmup] Marker write failed: {error.Message}");
+        }
+    }
+
+    internal static bool ShouldCheckpoint(int batchIndex) => batchIndex % 16 == 0;
+}
+
 internal sealed partial class ShaderWarmupScreen
 {
-    private static string MarkerPath => Path.Combine(OS.GetUserDataDir(), LauncherStorageNames.ShaderWarmupVersion);
-    private static string StatusMarkerPath => Path.Combine(OS.GetUserDataDir(), LauncherStorageNames.ShaderWarmupStatus);
+    private ShaderWarmupMarker _marker;
+    private readonly List<string> _deviceDiagnostics = new();
 
-    internal static bool NeedsWarmup()
-    {
-        try
-        {
-            if (PreviousWarmupStatusSuggestsRenderCrash())
-            {
-                PatchHelper.Log("[ShaderWarmup] NeedsWarmup=true (previous status marker stopped during rendering)");
-                return true;
-            }
-
-            if (File.Exists(MarkerPath))
-            {
-                var content = File.ReadAllText(MarkerPath).Trim();
-                if (content == WarmupVersion.ToString())
-                {
-                    PatchHelper.Log(Message.MarkerMatches(content));
-                    return false;
-                }
-
-                PatchHelper.Log(Message.MarkerMismatch(content, WarmupVersion));
-            }
-            else
-            {
-                PatchHelper.Log(Message.MarkerMissing());
-            }
-
-            return true;
-        }
-        catch (Exception ex)
-        {
-            PatchHelper.Log(Message.MarkerCheckFailed(ex));
-            return true;
-        }
-    }
-
-    private static void WriteWarmupVersion()
-    {
-        try
-        {
-            File.WriteAllText(MarkerPath, WarmupVersion.ToString());
-        }
-        catch (Exception ex)
-        {
-            PatchHelper.Log(Message.MarkerWriteFailed(ex));
-        }
-    }
-
-    internal static bool PreviousWarmupStatusSuggestsRenderCrash()
-    {
-        try
-        {
-            if (!File.Exists(StatusMarkerPath))
-                return false;
-            var status = File.ReadAllText(StatusMarkerPath);
-            return ContainsStatus(status, "Status: rendering") || ContainsStatus(status, "Status: rendering-batch") || ContainsStatus(status, "Status: watchdog-warning");
-        }
-        catch (Exception ex)
-        {
-            PatchHelper.Log($"[ShaderWarmup] Failed to read previous warmup status marker: {ex.Message}");
-            return false;
-        }
-    }
-
-    private static void WriteWarmupStatus(string status, string detail, params string[] evidence)
+    private void WriteWarmupStatus(string status, string detail, params string[] evidence)
     {
         try
         {
@@ -82,13 +76,13 @@ internal sealed partial class ShaderWarmupScreen
                 $"UTC: {DateTime.UtcNow:O}",
                 $"Status: {SanitizeStatus(status)}",
                 $"Detail: {SanitizeStatus(detail)}",
-                $"Warmup version: {WarmupVersion}",
+                $"Warmup version: {ShaderWarmupMarker.Version}",
                 $"Warmup time budget seconds: {WarmupTimeBudgetSeconds}",
             };
-            AppendDeviceDiagnostics(lines);
+            lines.AddRange(_deviceDiagnostics);
             foreach (var item in evidence)
                 lines.Add(SanitizeStatus(item));
-            File.WriteAllText(StatusMarkerPath, lines.ToArray().JoinLines());
+            File.WriteAllText(_marker.StatusPath, lines.ToArray().JoinLines());
         }
         catch (Exception ex)
         {
@@ -105,7 +99,6 @@ internal sealed partial class ShaderWarmupScreen
     }
 
     private static string SanitizeStatus(string value) => string.IsNullOrWhiteSpace(value) ? "<none>" : value.Replace('\r', ' ').Replace('\n', ' ').Trim();
-    private static bool ContainsStatus(string status, string value) => status?.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0;
     private static void AppendDeviceDiagnostics(List<string> lines)
     {
         if (!OperatingSystem.IsAndroid())
@@ -128,12 +121,4 @@ internal sealed partial class ShaderWarmupScreen
         }
     }
 
-    private static partial class Message
-    {
-        internal static string MarkerCheckFailed(Exception ex) => $"[ShaderWarmup] NeedsWarmup check failed: {ex.Message}";
-        internal static string MarkerMissing() => "[ShaderWarmup] NeedsWarmup=true (no marker file)";
-        internal static string MarkerMatches(string content) => $"[ShaderWarmup] NeedsWarmup=false (marker v{content} matches)";
-        internal static string MarkerMismatch(string content, int expectedVersion) => $"[ShaderWarmup] NeedsWarmup=true (marker v{content} != v{expectedVersion})";
-        internal static string MarkerWriteFailed(Exception ex) => $"[ShaderWarmup] Failed to write version marker: {ex.Message}";
-    }
 }

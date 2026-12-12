@@ -44,8 +44,7 @@ internal sealed class ShaderWarmupPresentationHost
         return presentation;
     }
 
-    internal async Task RunAsync()
-        => await _screen.RunAsync();
+    internal Task RunAsync(ShaderWarmupMarker marker) => _screen.RunAsync(marker);
 
     internal bool QueueFree()
     {

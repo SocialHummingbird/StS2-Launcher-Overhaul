@@ -13,6 +13,7 @@ internal static partial class LauncherStartupFlow
             Node gameNode,
             Label status,
             bool safe,
+            string gameIdentity,
             string attemptId
         )
         {
@@ -20,12 +21,14 @@ internal static partial class LauncherStartupFlow
             GameNode = gameNode;
             Status = status;
             Safe = safe;
+            GameIdentity = gameIdentity;
             AttemptId = attemptId;
         }
 
         private object Game { get; }
         private Node GameNode { get; }
         private Label Status { get; }
+        internal string GameIdentity { get; }
         internal bool Safe { get; }
         private string AttemptId { get; }
         private LauncherStartupOperation Operation => LauncherHandoffStateOwner.Shared.GetOperation(AttemptId)

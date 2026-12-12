@@ -32,7 +32,7 @@ internal static partial class LauncherStartupFlow
             launcher.Initialize();
             await launcher.NotifyBootTransitionWhenVisibleAsync();
             var safe = await launcher.WaitForLaunch();
-            startup = CreateStartupContext(game, gameNode, safe);
+            startup = CreateStartupContext(game, gameNode, safe, launcher.MountedGameIdentity);
         }
         catch (Exception ex)
         {
@@ -54,7 +54,7 @@ internal static partial class LauncherStartupFlow
         }
     }
 
-    private static StartupContext CreateStartupContext(object game, Node gameNode, bool safe)
+    private static StartupContext CreateStartupContext(object game, Node gameNode, bool safe, string identity)
     {
         var handoff = LauncherHandoffStateOwner.Shared.Capture();
         if (
@@ -75,6 +75,7 @@ internal static partial class LauncherStartupFlow
             gameNode,
             startupStatus,
             safe,
+            identity,
             handoff.AttemptId
         );
     }
