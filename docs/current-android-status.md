@@ -2,7 +2,19 @@
 
 Updated December 12, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.444
+## Current release v0.2.445
+
+[Release notes](release-notes/v0.2.445.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.445/StS2Launcher-v0.2.445-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.445/StS2Launcher-v0.2.445-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Mods page | The Godot interaction test passed at 360, 412, 884 and 1280 pixels wide. Browse requested the Slay the Spire 2 Workshop link once without updating or removing mods. Both actions remained visible above the mod list. |
+| Regression checks | 293 managed tests and 16 local save-safety scenarios passed. The launcher assembly in the APK matched the tested assemblies. |
+| Release packaging | Build `445001` passed APK contents, Android crypto and in-place update compatibility checks against build `444001`. |
+
+The Android browser handoff and a new subscription followed by a live Workshop sync remain unverified on a physical device.
+
+## Previous release v0.2.444
 
 [Release notes](release-notes/v0.2.444.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.444/StS2Launcher-v0.2.444-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.444/StS2Launcher-v0.2.444-arm64-v8a.apk.sha256).
 
@@ -15,7 +27,7 @@ Updated December 12, 2026. This page separates local validation from physical-de
 
 The [reported sync failure](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/issues/53) remains under investigation. This release has not been tested on the affected Samsung phone or with live Steam Cloud transfers.
 
-## Previous release v0.2.443
+## Earlier release v0.2.443
 
 [Release notes](release-notes/v0.2.443.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.443/StS2Launcher-v0.2.443-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.443/StS2Launcher-v0.2.443-arm64-v8a.apk.sha256).
 

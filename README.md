@@ -34,7 +34,7 @@ Already installed? Update over your existing app. **Do not uninstall or clear ap
 
 Android support is still experimental. Performance, audio, graphics, and mod compatibility depend on your device and game version.
 
-The current release is **v0.2.444**. It fixes a memory problem when creating support reports and adds more detail to Steam Cloud errors. See the [release notes](docs/release-notes/v0.2.444.md) for how to share a sync failure.
+The current release is **v0.2.445**. Open **Mods → Browse Steam Workshop** to find mods. Subscribe on Steam, then return to the launcher and tap **Update Workshop mods**. See the [release notes](docs/release-notes/v0.2.445.md) for details.
 
 ## Help and documentation
 

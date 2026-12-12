@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-12 - v0.2.445 Browse Steam Workshop from Mods
+
+- Open the Slay the Spire 2 Workshop from the Mods page. A hint explains how to download new subscriptions when you return. See the [release notes](docs/release-notes/v0.2.445.md).
+
 ## 2026-12-12 - v0.2.444 Support report memory fix and Steam Cloud diagnostics
 
 - Keep the game archive out of text reads when creating a support report. Include text only for files up to 4 KiB.
