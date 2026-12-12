@@ -26,17 +26,20 @@ public static partial class ModEntry
             return;
         }
 
-        AddStartupFallbackShield(tree);
-        var launcher = LauncherHandoffStateOwner.Shared.ShowLauncher(
-            tree.Root,
-            inGameMode: false
-        );
-        var launcherInitialized = launcher.Initialize();
-        if (launcherInitialized)
+        try
+        {
+            AddStartupFallbackShield(tree);
+            var launcher = LauncherHandoffStateOwner.Shared.ShowLauncher(tree.Root, inGameMode: false);
+            launcher.Initialize();
             _ = launcher.NotifyBootTransitionWhenVisibleAsync();
-        RaiseStartupFallbackLauncher(launcher);
-        AddStartupFallbackBanner(tree);
-        PatchHelper.Log("Standalone launcher displayed");
+            RaiseStartupFallbackLauncher(launcher);
+            AddStartupFallbackBanner(tree);
+            PatchHelper.Log("Standalone launcher displayed");
+        }
+        catch (Exception ex)
+        {
+            LauncherStartupRecoveryControlPanel.ShowInitializationFailure(tree.Root, ex);
+        }
     }
 
     private static void AddStartupFallbackShield(SceneTree tree)

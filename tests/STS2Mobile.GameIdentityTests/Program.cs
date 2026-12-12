@@ -180,6 +180,8 @@ internal static partial class Program
             ("mounted game receives the selected launch mode", MountedGamePreservesLaunchMode),
             ("mounted game rejects unknown or changed runtime", MountedGameRejectsUnverifiedIdentity),
             ("restored launch suppresses duplicate synchronization", RestoredLaunchAvoidsAutomaticSync),
+            ("recovery owns failed overlay dismissal until controls return", HandoffDismissFailureIsRecoverable),
+            ("startup failure signals the waiting game", ControllerFailureEndsLaunchWait),
             ("restart request validates durable identity and age", RestartRequestValidation),
             ("launch operation owns startup and ignores late success", LaunchOperationLateSuccess),
             ("launch operation observes late faults", LaunchOperationLateFault),

@@ -11,6 +11,7 @@ internal partial class LauncherModel
     internal LauncherRestartRequest MountedLaunch { get; }
     private readonly TaskCompletionSource<bool> _launchTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task<bool> WaitForLaunch() => _launchTcs.Task;
+    internal void FailLauncherStartup(Exception error) => _launchTcs.TrySetException(error);
 
     internal LauncherLaunchHandoffResult Launch(LauncherLaunchReadiness readiness, LauncherModLaunchReadiness modReadiness, string launchSource, string attemptId, Func<LauncherLaunchAttemptTiming> timingSnapshot) => LaunchPrepared(safe: false, readiness, modReadiness, launchSource, attemptId, timingSnapshot);
     internal LauncherLaunchHandoffResult LaunchSafe(LauncherLaunchReadiness readiness, LauncherModLaunchReadiness modReadiness, string launchSource, string attemptId, Func<LauncherLaunchAttemptTiming> timingSnapshot) => LaunchPrepared(safe: true, readiness, modReadiness, launchSource, attemptId, timingSnapshot);

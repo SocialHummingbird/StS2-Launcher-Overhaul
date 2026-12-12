@@ -530,10 +530,46 @@ internal static partial class Program
         True(!snapshot.WindowFocused, $"{eventName} must clear focus state.");
     }
 
+    private static void ControllerFailureEndsLaunchWait()
+    {
+        using var fixture = GameInstallFixture.Create("public");
+        using var model = new LauncherModel(fixture.DataDir);
+        var wait = model.WaitForLaunch();
+        var error = new System.InvalidOperationException("Controller construction failed");
+        model.FailLauncherStartup(error);
+        True(wait.IsFaulted && wait.Exception?.GetBaseException() == error, "The launcher cannot wait for Play after controller failure");
+    }
+
+    private static void HandoffDismissFailureIsRecoverable()
+    {
+        foreach (var canRestore in new[] { true, false })
+        {
+            var owner = new LauncherHandoffStateOwner();
+            var overlay = new FakeHandoffOverlay { FailDismiss = true, CanRestore = canRestore };
+            owner.AttachOverlay(overlay);
+            owner.Begin(HandoffAttemptA);
+            if (canRestore) owner.ObserveVisibility(HandoffAttemptA, true, true);
+            owner.MarkMainMenuReady(HandoffAttemptA);
+            owner.ObserveVisibility(HandoffAttemptA, true, true);
+            owner.ObserveVisibility(HandoffAttemptA, true, true);
+            Equal(1, overlay.DismissCalls, "Focus callbacks must not retry a partial dismissal");
+            Equal(HandoffAttemptA, owner.Capture().AttemptId, "Recovery still owns the failed attempt");
+            True(!owner.Begin(HandoffAttemptB), "A retry cannot displace outstanding recovery");
+            True(owner.Fail(HandoffAttemptA), "Failure must be handled so independent controls can be shown");
+            Equal(1, overlay.ReturnToLauncherCalls, "The owner must attempt restoration exactly once");
+            Equal(canRestore, overlay.IsVisible, "Failed restoration requires the independent controls");
+            AssertLauncherVisible(owner, "Recovery");
+            True(!owner.Fail(HandoffAttemptA), "A stale callback cannot restore the overlay twice");
+            True(owner.Begin(HandoffAttemptB), "Recovery must release the attempt");
+        }
+    }
+
     private sealed class FakeHandoffOverlay : ILauncherHandoffOverlay
     {
         public bool IsAvailable { get; set; } = true;
         public bool IsVisible { get; private set; } = true;
+        internal bool FailDismiss { get; init; }
+        internal bool CanRestore { get; init; } = true;
         internal int DismissCalls { get; private set; }
         internal int ReturnToLauncherCalls { get; private set; }
 
@@ -541,14 +577,14 @@ internal static partial class Program
         {
             DismissCalls++;
             IsVisible = false;
-            return true;
+            return !FailDismiss;
         }
 
         public bool ReturnToLauncher(string attemptId)
         {
             ReturnToLauncherCalls++;
-            IsVisible = true;
-            return true;
+            IsVisible = CanRestore;
+            return CanRestore;
         }
     }
 

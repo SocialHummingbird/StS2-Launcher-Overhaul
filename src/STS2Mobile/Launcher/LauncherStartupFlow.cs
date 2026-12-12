@@ -24,10 +24,22 @@ internal static partial class LauncherStartupFlow
         }
 
         var gameNode = (Node)game;
-        AndroidBridgePump.EnsureInstalled(gameNode);
+        StartupContext startup;
+        try
+        {
+            AndroidBridgePump.EnsureInstalled(gameNode);
+            var launcher = LauncherHandoffStateOwner.Shared.ShowLauncher(gameNode, inGameMode: true);
+            launcher.Initialize();
+            await launcher.NotifyBootTransitionWhenVisibleAsync();
+            var safe = await launcher.WaitForLaunch();
+            startup = CreateStartupContext(game, gameNode, safe);
+        }
+        catch (Exception ex)
+        {
+            LauncherStartupRecoveryControlPanel.ShowInitializationFailure(gameNode, ex);
+            return;
+        }
 
-        var safe = await ShowLauncherAndWaitForLaunchAsync(gameNode);
-        var startup = CreateStartupContext(game, gameNode, safe);
         try
         {
             startup.SetPhase(PhaseLaunchRequested, "Preparing game startup...");
@@ -40,19 +52,6 @@ internal static partial class LauncherStartupFlow
         {
             startup.HandleFailure(ex);
         }
-    }
-
-    private static async Task<bool> ShowLauncherAndWaitForLaunchAsync(Node gameNode)
-    {
-        var launcher = LauncherHandoffStateOwner.Shared.ShowLauncher(
-            gameNode,
-            inGameMode: true
-        );
-        var launcherInitialized = launcher.Initialize();
-        PatchHelper.Log("Launcher UI displayed");
-        if (launcherInitialized)
-            await launcher.NotifyBootTransitionWhenVisibleAsync();
-        return await launcher.WaitForLaunch();
     }
 
     private static StartupContext CreateStartupContext(object game, Node gameNode, bool safe)

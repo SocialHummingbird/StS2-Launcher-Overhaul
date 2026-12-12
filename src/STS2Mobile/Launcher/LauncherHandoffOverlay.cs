@@ -38,9 +38,9 @@ internal sealed class LauncherHandoffOverlay : ILauncherHandoffOverlay
 
     public bool Dismiss()
     {
-        var statusDismissed = LauncherStartupStatus.DismissOwned(StartupStatus);
-        var launcherDismissed = DismissNode(Launcher, "launcher");
-        return statusDismissed && launcherDismissed;
+        // Keep the launcher alive for recovery if the status layer cannot be removed.
+        return LauncherStartupStatus.DismissOwned(StartupStatus)
+            && DismissNode(Launcher, "launcher");
     }
 
     public bool ReturnToLauncher(string attemptId)

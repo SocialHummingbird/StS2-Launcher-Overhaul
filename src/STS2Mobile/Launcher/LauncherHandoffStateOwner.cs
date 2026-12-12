@@ -8,6 +8,7 @@ internal enum LauncherHandoffState
 {
     LauncherVisible,
     HandoffPending,
+    OverlayDismissFailed,
     GameVisible,
 }
 
@@ -295,7 +296,8 @@ internal sealed class LauncherHandoffStateOwner
         bool launcherRestored;
         lock (_lock)
         {
-            if (!IsCurrentPending(attemptId))
+            if (!IsCurrentPending(attemptId)
+                && !(_state == LauncherHandoffState.OverlayDismissFailed && attemptId == _attemptId))
                 return false;
 
             launcherRestored = _overlay?.ReturnToLauncher(attemptId) != false;
@@ -335,7 +337,7 @@ internal sealed class LauncherHandoffStateOwner
 
         if (_overlay != null && !_overlay.Dismiss())
         {
-            ResetToLauncherLocked();
+            _state = LauncherHandoffState.OverlayDismissFailed;
             return PromotionResult.OverlayDismissFailed;
         }
 

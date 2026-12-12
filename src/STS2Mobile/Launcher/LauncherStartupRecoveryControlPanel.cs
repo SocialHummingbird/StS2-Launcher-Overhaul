@@ -28,6 +28,14 @@ internal sealed partial class LauncherStartupRecoveryControlPanel
 
     private readonly Label _detail;
 
+    internal static void ShowInitializationFailure(Node parent, Exception error)
+    {
+        PatchHelper.Log($"Launcher initialization failed: {error}");
+        LauncherLaunchMarkers.RecordPhase("launcher ui failed", error.GetBaseException().Message);
+        LauncherLaunchMarkers.WriteStartupPhase("launcher initialization failed");
+        Show(parent);
+    }
+
     internal static CanvasLayer Show(Node parent)
     {
         try
