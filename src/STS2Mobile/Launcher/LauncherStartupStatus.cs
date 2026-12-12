@@ -45,12 +45,12 @@ internal static partial class LauncherStartupStatus
 
     internal static bool DismissOwned(Label label)
     {
-        var target = FindStatusRoot(label);
-        if (target == null)
-            return true;
-
         try
         {
+            var target = FindStatusRoot(label);
+            if (target == null || !GodotObject.IsInstanceValid(target) || target.IsQueuedForDeletion())
+                return true;
+
             DisableOwnedNode(target);
             target.QueueFree();
             return true;

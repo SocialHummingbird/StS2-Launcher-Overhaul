@@ -542,10 +542,11 @@ internal static partial class Program
 
     private static void HandoffDismissFailureIsRecoverable()
     {
-        foreach (var canRestore in new[] { true, false })
+        foreach (var scenario in new[] { "restored", "destroyed", "restore threw" })
         {
             var owner = new LauncherHandoffStateOwner();
-            var overlay = new FakeHandoffOverlay { FailDismiss = true, CanRestore = canRestore };
+            var canRestore = scenario == "restored";
+            var overlay = new FakeHandoffOverlay { FailDismiss = true, CanRestore = canRestore, ThrowOnRestore = scenario == "restore threw" };
             owner.AttachOverlay(overlay);
             owner.Begin(HandoffAttemptA);
             if (canRestore) owner.ObserveVisibility(HandoffAttemptA, true, true);
@@ -569,6 +570,7 @@ internal static partial class Program
         public bool IsAvailable { get; set; } = true;
         public bool IsVisible { get; private set; } = true;
         internal bool FailDismiss { get; init; }
+        internal bool ThrowOnRestore { get; init; }
         internal bool CanRestore { get; init; } = true;
         internal int DismissCalls { get; private set; }
         internal int ReturnToLauncherCalls { get; private set; }
@@ -583,6 +585,7 @@ internal static partial class Program
         public bool ReturnToLauncher(string attemptId)
         {
             ReturnToLauncherCalls++;
+            if (ThrowOnRestore) throw new System.ObjectDisposedException("overlay");
             IsVisible = CanRestore;
             return CanRestore;
         }

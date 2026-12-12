@@ -48,6 +48,7 @@ internal static partial class Program
             True(!Signal(model, ready, !safe), "Changing renderer mode requires a new process");
             True(Signal(model, ready, safe), "A matching mount should accept the launch");
             Equal(safe, model.WaitForLaunch().Result, "Launch mode must travel with the signal");
+            True(!Signal(model, ready, safe), "A completed game signal must not be reused after a failure");
         }
     }
 

@@ -294,13 +294,22 @@ internal sealed class LauncherHandoffStateOwner
     {
         bool overlayVisible;
         bool launcherRestored;
+        bool dismissalFailed;
         lock (_lock)
         {
-            if (!IsCurrentPending(attemptId)
-                && !(_state == LauncherHandoffState.OverlayDismissFailed && attemptId == _attemptId))
+            dismissalFailed = _state == LauncherHandoffState.OverlayDismissFailed && attemptId == _attemptId;
+            if (!IsCurrentPending(attemptId) && !dismissalFailed)
                 return false;
 
-            launcherRestored = _overlay?.ReturnToLauncher(attemptId) != false;
+            try
+            {
+                launcherRestored = _overlay?.ReturnToLauncher(attemptId) != false;
+            }
+            catch (Exception error)
+            {
+                launcherRestored = false;
+                PatchHelper.Log($"Handoff overlay recovery failed: {error}");
+            }
             if (!launcherRestored)
                 _overlay = null;
             ResetToLauncherLocked();
@@ -314,7 +323,7 @@ internal sealed class LauncherHandoffStateOwner
                 LauncherHandoffEvent.HandoffFailed,
                 attemptId,
                 overlayVisible,
-                launcherRestored ? "handoff_failed" : "launcher_restore_failed"
+                !launcherRestored ? "launcher_restore_failed" : dismissalFailed ? "overlay_dismiss_failed" : "handoff_failed"
             );
         }
         return true;
@@ -363,10 +372,6 @@ internal sealed class LauncherHandoffStateOwner
         {
             Record(LauncherHandoffEvent.OverlayHidden, attemptId, false, "main_menu_ready");
             Record(LauncherHandoffEvent.HandoffCompleted, attemptId, false, "handoff_completed");
-        }
-        else if (promotion == PromotionResult.OverlayDismissFailed)
-        {
-            Record(LauncherHandoffEvent.HandoffFailed, attemptId, true, "overlay_dismiss_failed");
         }
     }
 

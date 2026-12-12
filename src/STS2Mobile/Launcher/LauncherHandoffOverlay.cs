@@ -39,8 +39,9 @@ internal sealed class LauncherHandoffOverlay : ILauncherHandoffOverlay
     public bool Dismiss()
     {
         // Keep the launcher alive for recovery if the status layer cannot be removed.
-        return LauncherStartupStatus.DismissOwned(StartupStatus)
-            && DismissNode(Launcher, "launcher");
+        if (!LauncherStartupStatus.DismissOwned(StartupStatus)) return false;
+        StartupStatus = null;
+        return DismissNode(Launcher, "launcher");
     }
 
     public bool ReturnToLauncher(string attemptId)

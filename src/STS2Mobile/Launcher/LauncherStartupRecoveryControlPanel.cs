@@ -33,7 +33,13 @@ internal sealed partial class LauncherStartupRecoveryControlPanel
         PatchHelper.Log($"Launcher initialization failed: {error}");
         LauncherLaunchMarkers.RecordPhase("launcher ui failed", error.GetBaseException().Message);
         LauncherLaunchMarkers.WriteStartupPhase("launcher initialization failed");
-        Show(parent);
+        var recovery = Show(parent);
+        if (recovery != null && OperatingSystem.IsAndroid())
+        {
+            // A failed view may never have registered its own frame handler.
+            AndroidBridgePump.EnsureInstalled(parent);
+            _ = LauncherUI.NotifyBootTransitionWhenVisibleAsync(recovery);
+        }
     }
 
     internal static CanvasLayer Show(Node parent)

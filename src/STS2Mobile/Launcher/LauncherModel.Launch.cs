@@ -34,7 +34,7 @@ internal partial class LauncherModel
 
     internal bool TrySignalInProcessLaunch(LauncherLaunchReadiness readiness, LauncherModLaunchReadiness modReadiness, bool safe, string launchSource, string attemptId, Func<LauncherLaunchAttemptTiming> timingSnapshot)
     {
-        if (MountedLaunch == null)
+        if (MountedLaunch == null || _launchTcs.Task.IsCompleted)
             return false;
         var selectedBranch = readiness.Branch;
         if (safe != MountedLaunch.Safe || !MountedLaunch.MatchesMountedRuntime(readiness))

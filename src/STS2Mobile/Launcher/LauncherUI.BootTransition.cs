@@ -6,21 +6,24 @@ namespace STS2Mobile.Launcher;
 
 internal sealed partial class LauncherUI
 {
-    internal async Task NotifyBootTransitionWhenVisibleAsync()
+    internal Task NotifyBootTransitionWhenVisibleAsync()
+        => NotifyBootTransitionWhenVisibleAsync(this, _view);
+
+    internal static async Task NotifyBootTransitionWhenVisibleAsync(Node root, LauncherView view = null)
     {
         if (!OperatingSystem.IsAndroid())
             return;
 
         try
         {
-            var tree = GetTree();
+            var tree = root.GetTree();
             if (tree == null)
                 return;
 
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            AndroidGodotAppBridge.NotifyLauncherFirstFrameReady(_view?.BrandBounds ?? default);
+            AndroidGodotAppBridge.NotifyLauncherFirstFrameReady(view?.BrandBounds ?? default);
             PatchHelper.Log("Android launcher first rendered frame signalled to native boot transition");
         }
         catch (Exception ex)
