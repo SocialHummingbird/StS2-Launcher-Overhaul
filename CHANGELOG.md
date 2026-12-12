@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-12 - v0.2.442 More time for Android Steam downloads
+
+- Allow 60 seconds instead of 10 for each Steam depot manifest or file chunk on Android. This helps Workshop and game downloads survive short interruptions.
+- See the [release notes](docs/release-notes/v0.2.442.md) for the Galaxy Z Fold results and the separate BaseLib revision issue.
+
 ## 2026-12-12 - v0.2.441 Android Steam sign-in connection fixes
 
 - Try Steam's alternate server list on Android if the primary directory returns HTTP 5xx or no TCP servers.

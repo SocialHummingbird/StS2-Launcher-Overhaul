@@ -2,7 +2,20 @@
 
 Updated December 12, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.441
+## Current release v0.2.442
+
+[Release notes](release-notes/v0.2.442.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.442/StS2Launcher-v0.2.442-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.442/StS2Launcher-v0.2.442-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Automated checks | 291 managed tests, 62 Android unit tests and 15 local save-safety scenarios passed. Both desktop launcher layouts and all three desktop mod selection scenarios passed. |
+| Live Workshop downloads | A validation build on a Galaxy Z Fold ran three fresh syncs on `public-beta`. In each run, three of four mods staged, all 44 chunks completed without retries and all 16 files matched their Steam desktop revisions by SHA-256. |
+| Interrupted transfer | With a controlled delay and the app in the background, the first chunk completed on its first attempt in 36.156 seconds. The previous request timeout was 10 seconds. |
+| Release packaging | Build `442001` passed APK contents, Android crypto and signing compatibility checks against `441001`. The packaged launcher assembly matched the assembly used for the managed and save-safety tests. |
+
+BaseLib failed revision validation before download in all three runs. The Fold tests used isolated storage and did not exercise Steam Cloud sync or installation of the final release APK.
+
+## Previous release v0.2.441
 
 [Release notes](release-notes/v0.2.441.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.441/StS2Launcher-v0.2.441-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.441/StS2Launcher-v0.2.441-arm64-v8a.apk.sha256).
 
@@ -14,7 +27,7 @@ Updated December 12, 2026. This page separates local validation from physical-de
 
 The Fold test stopped before sending credentials. A full password and Steam Guard sign-in and installation of the final APK on the Fold remain unverified. The original reports do not include the directory responses.
 
-## Previous release v0.2.440
+## Earlier release v0.2.440
 
 [Release notes](release-notes/v0.2.440.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.440/StS2Launcher-v0.2.440-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.440/StS2Launcher-v0.2.440-arm64-v8a.apk.sha256).
 

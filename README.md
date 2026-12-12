@@ -34,7 +34,7 @@ Already installed? Update over your existing app. **Do not uninstall or clear ap
 
 Android support is still experimental. Performance, audio, graphics, and mod compatibility depend on your device and game version.
 
-The current release is **v0.2.441**. If Steam's directory returns a server error or lists no TCP servers, Android now tries an alternate list. See the [release notes](docs/release-notes/v0.2.441.md) for the Galaxy Z Fold test and its scope.
+The current release is **v0.2.442**. Android now allows up to 60 seconds for each Steam depot manifest or file chunk during Workshop and game downloads. See the [release notes](docs/release-notes/v0.2.442.md) for the Galaxy Z Fold results and the remaining BaseLib issue.
 
 ## Help and documentation
 
