@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-12 - v0.2.446 Game loading and startup recovery
+
+- Avoid repeated archive reads during Android restart checks and move file operations off the main thread.
+- Preserve Safe Start across restarts, check the selected game before retrying and restore controls after a failed launch.
+- Keep recent startup events in support reports and track shader warmup per game and renderer. See the [release notes](docs/release-notes/v0.2.446.md).
+
 ## 2026-12-12 - v0.2.445 Browse Steam Workshop from Mods
 
 - Open the Slay the Spire 2 Workshop from the Mods page. A hint explains how to download new subscriptions when you return. See the [release notes](docs/release-notes/v0.2.445.md).

@@ -2,7 +2,21 @@
 
 Updated December 12, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.445
+## Current release v0.2.446
+
+[Release notes](release-notes/v0.2.446.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.446/StS2Launcher-v0.2.446-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.446/StS2Launcher-v0.2.446-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Android restart | On a Samsung SM-F711B, median restart validation time for a 256 MiB test archive fell from 601 ms to 197 ms across five timed trials per build. The test package ran separately from the installed launcher. |
+| Launcher | Godot interaction checks passed at 412 and 1280 pixels wide. The desktop loader test handled 161 resources with at most eight outstanding and four finalized per frame. |
+| Regression checks | All 286 managed tests, 61 Android JVM tests and 16 local save scenarios passed. The managed assembly in the APK matched the tested assembly. |
+| Android lint | 15 errors and 35 warnings remain. The flagged locations were present in v0.2.445. The errors cover Android API levels, notification permission and key event dispatch. |
+| Release packaging | Build `446001` passed APK contents, Android crypto and update compatibility checks against build `445001`. |
+
+The device tests used an isolated build. We have not tested the signed release on a device, timed a full game launch or verified live Steam Cloud sync for this release.
+
+## Previous release v0.2.445
 
 [Release notes](release-notes/v0.2.445.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.445/StS2Launcher-v0.2.445-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.445/StS2Launcher-v0.2.445-arm64-v8a.apk.sha256).
 
@@ -14,7 +28,7 @@ Updated December 12, 2026. This page separates local validation from physical-de
 
 The Android browser handoff and a new subscription followed by a live Workshop sync remain unverified on a physical device.
 
-## Previous release v0.2.444
+## Earlier release v0.2.444
 
 [Release notes](release-notes/v0.2.444.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.444/StS2Launcher-v0.2.444-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.444/StS2Launcher-v0.2.444-arm64-v8a.apk.sha256).
 
