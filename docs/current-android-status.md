@@ -2,7 +2,21 @@
 
 Updated December 12, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.442
+## Current release v0.2.443
+
+[Release notes](release-notes/v0.2.443.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.443/StS2Launcher-v0.2.443-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.443/StS2Launcher-v0.2.443-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Launcher | Godot interaction checks passed at 360, 412 and 1280 pixels wide. Simulated session events covered saved login, verification, failure and confirmed sign-in. Resizing retained the selected tab and mode. |
+| Galaxy Z Fold | On a separate test package using two virtual displays, the intro finished in 2.13 seconds on the wide display. A tap skipped it on the phone-sized display. Both reached Steam sign-in. Signed-out navigation worked. |
+| Regression checks | 291 managed tests, 65 Android unit tests and 15 local save-safety scenarios passed. All three desktop mod selection scenarios passed their assertions. Godot reported leaked resources at exit in the active-mod fixture. |
+| Lint | Changed C# files passed formatting checks. Android lint found 15 errors and 37 warnings. The previous Android source had 15 errors and 39 warnings. There were no new findings. |
+| Release packaging | Build `443001` passed APK contents, Android crypto and signing compatibility checks against `442001`. The packaged launcher assembly matched the managed regression and save-safety test assemblies. |
+
+The Fold runs preceded the saved-login label change. The final APK, a physically folded and unfolded session, and live signed-in dashboard actions remain untested on the device.
+
+## Previous release v0.2.442
 
 [Release notes](release-notes/v0.2.442.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.442/StS2Launcher-v0.2.442-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.442/StS2Launcher-v0.2.442-arm64-v8a.apk.sha256).
 
@@ -15,7 +29,7 @@ Updated December 12, 2026. This page separates local validation from physical-de
 
 BaseLib failed revision validation before download in all three runs. The Fold tests used isolated storage and did not exercise Steam Cloud sync or installation of the final release APK.
 
-## Previous release v0.2.441
+## Earlier release v0.2.441
 
 [Release notes](release-notes/v0.2.441.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.441/StS2Launcher-v0.2.441-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.441/StS2Launcher-v0.2.441-arm64-v8a.apk.sha256).
 

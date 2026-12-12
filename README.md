@@ -34,7 +34,7 @@ Already installed? Update over your existing app. **Do not uninstall or clear ap
 
 Android support is still experimental. Performance, audio, graphics, and mod compatibility depend on your device and game version.
 
-The current release is **v0.2.442**. Android now allows up to 60 seconds for each Steam depot manifest or file chunk during Workshop and game downloads. See the [release notes](docs/release-notes/v0.2.442.md) for the Galaxy Z Fold results and the remaining BaseLib issue.
+The current release is **v0.2.443**. Choose Vanilla or Modded on the new Home page and check your saves, game version and mods before playing. Wider screens also show Workshop switches and sync actions. See the [release notes](docs/release-notes/v0.2.443.md) for the new startup animation and device test results.
 
 ## Help and documentation
 

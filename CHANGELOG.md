@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-12 - v0.2.443 New launcher dashboard and startup animation
+
+- Choose Vanilla or Modded, check Steam Cloud and the installed version, and manage Workshop mods from Home. Wider screens show mod switches and sync actions alongside the game overview.
+- Distinguish saved Steam credentials from a confirmed online session. Keep the selected tab and mode when folding or unfolding.
+- Restore the skippable Android startup animation and wait for it to finish before showing the Steam sign-in panel. See the [release notes](docs/release-notes/v0.2.443.md) for test coverage.
+
 ## 2026-12-12 - v0.2.442 More time for Android Steam downloads
 
 - Allow 60 seconds instead of 10 for each Steam depot manifest or file chunk on Android. This helps Workshop and game downloads survive short interruptions.
