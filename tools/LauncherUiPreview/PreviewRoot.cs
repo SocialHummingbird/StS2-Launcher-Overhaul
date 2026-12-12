@@ -121,7 +121,7 @@ public partial class PreviewRoot : Control
         if (ReadBool("interaction-test", false))
         {
             LauncherUiInteractionTest.AssertDashboardGeometry(_previewRoot);
-            LauncherUiInteractionTest.Run(_previewView, _previewRoot);
+            await LauncherUiInteractionTest.RunAsync(_previewView, _previewRoot);
             await LauncherUiInteractionTest.AssertDownloadProgressMetricsFitAsync(_previewView, _previewRoot);
             await LauncherUiInteractionTest.AssertModsRefreshRejectsStaleCompletionAsync(_previewView, _previewRoot);
             await LauncherUiInteractionTest.AssertModsScrollAfterListGrowthAsync(_previewView, _previewRoot);

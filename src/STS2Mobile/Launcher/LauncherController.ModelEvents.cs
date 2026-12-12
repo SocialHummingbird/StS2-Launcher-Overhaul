@@ -45,7 +45,8 @@ internal sealed partial class LauncherController
     private void OnDownloadCompleted(LauncherDownloadResult completion)
     {
         _downloads.CompleteDownload(completion);
-        RefreshModsPresentation();
+        if (LauncherHandoffStateOwner.Shared.Capture().State == LauncherHandoffState.LauncherVisible)
+            RefreshModsPresentation();
     }
 
     private void OnDownloadFailed(LauncherBranchOperationFailure failure)

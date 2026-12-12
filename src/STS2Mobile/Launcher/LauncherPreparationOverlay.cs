@@ -9,17 +9,20 @@ internal sealed partial class LauncherPreparationOverlay : CanvasLayer
     private bool _quitOnGoBack;
     internal Label Message { get; set; }
 
-    public override void _EnterTree()
+    internal void Activate()
     {
         _tree = GetTree();
         _quitOnGoBack = _tree.QuitOnGoBack;
         _tree.QuitOnGoBack = false;
+        TreeExiting += RestoreBackNavigation;
+        SetProcessInput(true);
     }
 
-    public override void _ExitTree()
+    private void RestoreBackNavigation()
     {
         if (GodotObject.IsInstanceValid(_tree))
             _tree.QuitOnGoBack = _quitOnGoBack;
+        _tree = null;
     }
 
     public override void _Input(InputEvent input)
@@ -31,6 +34,8 @@ internal sealed partial class LauncherPreparationOverlay : CanvasLayer
     internal void Release()
     {
         if (!GodotObject.IsInstanceValid(this)) return;
+        // The next overlay can open before QueueFree runs at the end of this frame.
+        RestoreBackNavigation();
         SetProcessInput(false);
         Hide();
         QueueFree();

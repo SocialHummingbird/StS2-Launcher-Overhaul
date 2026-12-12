@@ -57,15 +57,11 @@ internal static partial class Program
         );
         var downloadStateBytes = File.ReadAllBytes(downloadStatePath);
         using var model = new LauncherModel(fixture.DataDir);
-        BranchInstallCompletion? completion = null;
+        LauncherDownloadResult? completion = null;
         LauncherBranchOperationFailure? failure = null;
         var steamSessionTransitions = 0;
         var progressMessages = new List<string>();
-        model.DownloadCompleted += value =>
-        {
-            completion = value.Completion;
-            Equal(fixture.Branch, value.Readiness.Branch, "Completion must carry the validated branch");
-        };
+        model.DownloadCompleted += value => completion = value;
         model.DownloadFailed += value => failure = value;
         model.SessionStateChanged += _ => steamSessionTransitions++;
         model.DownloadProgressChanged += value => value.ApplyTo(
@@ -87,6 +83,8 @@ internal static partial class Program
 
         True(failure == null, $"Local repair unexpectedly failed: {failure?.Message}");
         True(completion != null, "Local repair must use the existing DownloadCompleted event.");
+        Equal(fixture.Branch, completion!.Readiness.Branch, "Completion must carry the validated branch");
+        Equal(fixture.Branch, completion.Completion.Branch, "Repair completion must identify the installed branch");
         Equal(
             0,
             steamSessionTransitions,

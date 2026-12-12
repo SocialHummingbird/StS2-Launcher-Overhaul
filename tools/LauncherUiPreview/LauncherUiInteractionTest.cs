@@ -331,8 +331,30 @@ internal static class LauncherUiInteractionTest
             mods, mods.Length, mods.Count(mod => mod.Enabled), false);
     }
 
-    internal static void Run(LauncherView view, Control root)
+    private static void AssertSameFramePreparationHandoff(LauncherView view)
     {
+        var tree = view.LaunchLifetimeHost.GetTree();
+        var previous = tree.QuitOnGoBack;
+        try
+        {
+            tree.QuitOnGoBack = true;
+            var inspection = view.LockPreparationInteraction();
+            Expect(!tree.QuitOnGoBack, "File inspection must block back navigation");
+            inspection.Release();
+            var launch = view.LockPreparationInteraction();
+            Expect(!tree.QuitOnGoBack, "Launch preparation must block back navigation");
+            launch.Release();
+            Expect(tree.QuitOnGoBack, "A same-frame handoff lost the original back navigation policy");
+        }
+        finally
+        {
+            tree.QuitOnGoBack = previous;
+        }
+    }
+
+    internal static async Task RunAsync(LauncherView view, Control root)
+    {
+        AssertSameFramePreparationHandoff(view);
         var events = new EventCounts();
         LauncherPreferences.SaveGameBranch("public");
         var model = new LauncherModel(AppPaths.AppPrivateDataDir);
@@ -349,7 +371,6 @@ internal static class LauncherUiInteractionTest
             model,
             view,
             versions,
-            launch,
             downloads
         );
         WireEvents(view, events, branchSwitch.GameBranchChanged);
@@ -401,7 +422,7 @@ internal static class LauncherUiInteractionTest
                 "Home shortcut did not leave Home.");
         }
         view.SelectDestination(LauncherDestination.Home);
-        AssertVersionsJourney(view, root, events);
+        await AssertVersionsJourneyAsync(view, root, events);
         AssertHomeInterventionJourney(view, root, events);
         AssertSavesJourney(view, root, events);
         AssertHelpJourney(view, root, events);
@@ -819,7 +840,7 @@ internal static class LauncherUiInteractionTest
         AssertNoFillerCopy(root);
     }
 
-    private static void AssertVersionsJourney(
+    private static async Task AssertVersionsJourneyAsync(
         LauncherView view,
         Node root,
         EventCounts events
@@ -923,7 +944,7 @@ internal static class LauncherUiInteractionTest
             LauncherPreferences.ReadGameBranch() == "public",
             "Changing the selector persisted before confirmation."
         );
-        PressConfirmation(root, "Switch Version");
+        await ConfirmSwitchAsync();
         Expect(
             LauncherPreferences.ReadActionPreferences().GameBranch == "beta",
             "The confirmed version did not survive a fresh preference load."
@@ -996,11 +1017,22 @@ internal static class LauncherUiInteractionTest
             ));
         selector.Select(publicIndex);
         selector.EmitSignal(OptionButton.SignalName.ItemSelected, publicIndex);
-        PressConfirmation(root, "Switch Version");
+        await ConfirmSwitchAsync();
         Expect(
             LauncherPreferences.ReadGameBranch() == "public",
             "The test did not restore the persisted public version."
         );
+
+        async Task ConfirmSwitchAsync()
+        {
+            PressConfirmation(root, "Switch Version");
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            while (Descendants<LauncherPreparationOverlay>(root).Any(overlay => overlay.Visible))
+            {
+                Expect(elapsed.Elapsed < TimeSpan.FromSeconds(5), "Branch inspection did not finish.");
+                await root.ToSignal(root.GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
+        }
     }
 
     private static void AssertNavigationAndStatusShell(LauncherView view, Node root)

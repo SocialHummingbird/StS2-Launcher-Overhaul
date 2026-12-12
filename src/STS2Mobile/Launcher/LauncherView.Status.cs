@@ -325,7 +325,7 @@ internal sealed partial class LauncherView
         overlay.AddChild(shade);
         _parent.GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
         _parent.AddChild(overlay);
-        overlay.SetProcessInput(true);
+        overlay.Activate();
         return overlay;
     }
 }
