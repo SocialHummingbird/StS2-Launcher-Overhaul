@@ -64,6 +64,7 @@ internal static partial class LauncherDiagnostics
         yield return new DiagnosticAttachment(ShaderWarmupStatus(dataDir), 4096);
         yield return new DiagnosticAttachment(LaunchAttempt(dataDir), 8192);
         yield return new DiagnosticAttachment(StartupTimeline(dataDir), 4096);
+        yield return new DiagnosticAttachment(PreviousStartupTimeline(dataDir), 4096);
         yield return new DiagnosticAttachment(AndroidUncaughtException(dataDir), 4096);
     }
 
@@ -88,6 +89,7 @@ internal static partial class LauncherDiagnostics
         yield return new DiagnosticAttachment(ShaderWarmupStatus(dataDir), SmallAttachmentMaxChars);
         yield return new DiagnosticAttachment(LaunchAttempt(dataDir), SmallAttachmentMaxChars);
         yield return new DiagnosticAttachment(StartupTimeline(dataDir), SmallAttachmentMaxChars);
+        yield return new DiagnosticAttachment(PreviousStartupTimeline(dataDir), SmallAttachmentMaxChars);
         yield return new DiagnosticAttachment(AndroidUncaughtException(dataDir), SmallAttachmentMaxChars);
         yield return new DiagnosticAttachment(BootstrapTrace(), LargeAttachmentMaxChars);
         yield return new DiagnosticAttachment(StartupSceneSnapshot(dataDir), LargeAttachmentMaxChars);
@@ -105,20 +107,19 @@ internal static partial class LauncherDiagnostics
         private int MaxChars { get; }
 
         internal void AppendHeader(StringBuilder sb) => File.AppendHeader(sb);
-        internal FileReadResult Read() => File.Read();
+        internal FileReadResult Read() => File.Read(MaxChars);
         internal void AppendTruncatedContent(StringBuilder sb, string missingPrefix = "", string failedPrefix = "")
         {
             var read = Read();
             if (read.HasContent())
             {
-                sb.AppendLine(TruncatedContent(read));
+                sb.AppendLine(read.ContentText());
                 return;
             }
 
             read.AppendStatus(sb, missingPrefix, failedPrefix);
         }
 
-        private string TruncatedContent(FileReadResult read) => TruncateForDisplay(read.ContentText(), MaxChars);
     }
 
     private const int MaxReportDirectoriesPerDirectory = 40;
@@ -212,25 +213,31 @@ internal static partial class LauncherDiagnostics
             file.AppendContentsSection(sb);
     }
 
-    private static FileReadResult ReadFileText(string path)
+    private static FileReadResult ReadFileText(string path, int maxChars)
     {
         try
         {
             if (!System.IO.File.Exists(path))
                 return FileReadResult.Missing();
-            return FileReadResult.Read(System.IO.File.ReadAllText(path));
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            // Even a four-byte UTF-8 character fits in the bounded window. Read only the original length.
+            var length = stream.Length;
+            var bytes = new byte[Math.Min(length, 4L * maxChars)];
+            stream.Position = length - bytes.Length;
+            var count = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
+            var tail = Encoding.UTF8.GetString(bytes, 0, count).TrimStart('\uFEFF');
+            if (tail.Length > maxChars)
+            {
+                var first = tail.Length - maxChars;
+                if (char.IsLowSurrogate(tail[first])) first++;
+                tail = "<earlier text omitted>\n" + tail[first..];
+            }
+            return FileReadResult.Read(tail);
         }
         catch (Exception ex)
         {
             return FileReadResult.Failed(ex.Message);
         }
-    }
-
-    private static string TruncateForDisplay(string text, int maxChars)
-    {
-        if (string.IsNullOrEmpty(text) || text.Length <= maxChars)
-            return text ?? string.Empty;
-        return text.Substring(0, maxChars) + "\n<truncated>";
     }
 
     private readonly struct DiagnosticFile
@@ -260,6 +267,14 @@ internal static partial class LauncherDiagnostics
                 sb.AppendLine("  exists=True");
                 sb.AppendLine($"  bytes={info.Length}");
                 sb.AppendLine($"  modifiedUtc={info.LastWriteTimeUtc:O}");
+                if (info.Length > inlineContentLimit && inlineContentLimit > 0
+                    && System.IO.Path.GetFileName(Path) is LauncherStorageNames.StartupTimeline or LauncherStorageNames.PreviousStartupTimeline)
+                {
+                    var tail = Read(inlineContentLimit);
+                    if (tail.HasContent()) sb.AppendLine("  latest events: " + tail.ContentText());
+                    else tail.AppendFileStatus(sb);
+                    return;
+                }
                 if (inlineContentLimit <= 0 || info.Length > inlineContentLimit)
                     return;
 
@@ -302,7 +317,7 @@ internal static partial class LauncherDiagnostics
             }
         }
 
-        internal FileReadResult Read() => ReadFileText(Path);
+        internal FileReadResult Read(int maxChars = SmallAttachmentMaxChars) => ReadFileText(Path, maxChars);
         internal void WriteAllText(string text) => System.IO.File.WriteAllText(Path, text);
     }
 
@@ -321,6 +336,7 @@ internal static partial class LauncherDiagnostics
     private static DiagnosticFile RendererAttempt(string dataDir) => new("Renderer attempt", Path.Combine(dataDir, LauncherStorageNames.RendererAttempt));
     private static DiagnosticFile SteamAuthFailure(string dataDir) => new("Steam auth failure", Path.Combine(dataDir, LauncherStorageNames.SteamAuthFailure));
     private static DiagnosticFile ShaderWarmupStatus(string dataDir) => new("Shader warmup status", Path.Combine(dataDir, LauncherStorageNames.ShaderWarmupStatus));
+    private static DiagnosticFile PreviousStartupTimeline(string dataDir) => new("Previous startup timeline", Path.Combine(dataDir, LauncherStorageNames.PreviousStartupTimeline));
     private static DiagnosticFile StartupTimeline(string dataDir) => new("Startup timeline", Path.Combine(dataDir, LauncherStorageNames.StartupTimeline));
     private static DiagnosticFile StartupSceneSnapshot(string dataDir) => new("Startup scene snapshot", Path.Combine(dataDir, LauncherStorageNames.StartupSceneSnapshot));
 }

@@ -92,6 +92,33 @@ internal static partial class LauncherRuntimeSlotEvidence
         internal bool Present => _marker.Present;
         internal string GameIdentityId => _marker.ReadString(GameIdentityIdProperty);
         internal string Branch => _marker.ReadString(BranchProperty);
+        internal string RuntimePackId => _marker.ReadString("runtimePackId");
+        internal string InstallGeneration => _marker.ReadString("installGeneration");
+        internal string PckSha256 => _marker.ReadString(PckSha256Property);
+        internal string SourceAssemblySha256 => _marker.ReadString(SourceAssemblySha256Property);
+
+        // Compare recorded identities only. A support report must never prepare or authorize a launch.
+        internal string Describe(string dataDir, string branch)
+        {
+            if (!Present) return "missing";
+            if (GameIdentityId is LauncherMarkerFile.ReadFailedValue or LauncherMarkerFile.MissingLineValue
+                || string.IsNullOrWhiteSpace(GameIdentityId)) return "damaged";
+            if (Branch != SteamGameBranch.Normalize(branch)) return "stale (different branch)";
+            try
+            {
+                var install = BranchInstallStateStore.Current.Read(dataDir, branch);
+                return install.IsReady && install.GameIdentity?.Id == GameIdentityId
+                    && install.GameIdentity.InstallGeneration == InstallGeneration
+                    && GameIdentityReader.ReadInstalledGeneration(dataDir, branch) == InstallGeneration
+                    ? "matches recorded installation (files not revalidated)"
+                    : "stale (installation changed)";
+            }
+            catch (Exception ex) when (ex is BranchInstallStateException or GameIdentityException)
+            {
+                return $"stale ({ex.Message})";
+            }
+        }
+
         internal string FilesReady => _marker.ReadString(FilesReadyProperty);
         internal string ReadinessProblem => _marker.ReadString(ReadinessProblemProperty);
         internal string RuntimePackUsabilityStatus => _marker.ReadString(RuntimePackUsabilityStatusProperty);

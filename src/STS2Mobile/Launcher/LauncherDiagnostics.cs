@@ -25,6 +25,7 @@ internal static partial class LauncherDiagnostics
     private static string UsableDataBytes(long bytes) => $"Usable data bytes: {bytes}";
     private static void AppendAndroidBridgeSection(StringBuilder sb, string dataDir)
     {
+        if (!OperatingSystem.IsAndroid()) return;
         try
         {
             AppendAndroidBridgeMetadata(sb, dataDir);

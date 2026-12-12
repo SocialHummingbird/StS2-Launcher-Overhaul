@@ -278,6 +278,12 @@ internal sealed class GameIdentityReader
         return candidates[0];
     }
 
+    internal static string ReadInstalledGeneration(string dataDir, string branch)
+    {
+        var selected = SteamGameBranch.StorageIdentity(branch);
+        return ReadInstallGeneration(SteamGameInstallPaths.BranchMarkerPath(dataDir, selected), selected).Generation;
+    }
+
     private static InstallGenerationRead ReadInstallGeneration(
         string markerPath,
         string normalizedBranch

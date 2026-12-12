@@ -9,6 +9,55 @@ namespace STS2Mobile.GameIdentityTests;
 
 internal static partial class Program
 {
+    private static void SupportReportPreservesInstallation()
+    {
+        foreach (var state in new[] { "missing", "ready", "damaged", "stale" })
+        {
+            using var fixture = GameInstallFixture.Create(LauncherPreferences.ReadGameBranch());
+            InstallLaunchFixture(fixture, 1001);
+            using var model = new LauncherModel(fixture.DataDir);
+            var marker = LauncherRuntimeSlotEvidence.MarkerPath(fixture.DataDir);
+            if (state == "missing") File.Delete(marker);
+            if (state == "damaged") File.WriteAllText(marker, "bad json");
+            if (state == "stale")
+            {
+                fixture.WritePck(0x23);
+                fixture.CompleteGeneration(1002);
+            }
+            LauncherLaunchReadinessCache.Clear("diagnostics test");
+            var context = Path.Combine(fixture.DataDir, LauncherStorageNames.StartupContext);
+            File.WriteAllText(context, "original failure context");
+            var files = Directory.GetFiles(fixture.DataDir, "*", SearchOption.AllDirectories)
+                .ToDictionary(path => path, path => (File.GetLastWriteTimeUtc(path), File.ReadAllBytes(path)));
+
+            var path = model.WriteDiagnosticsReport();
+            var report = File.ReadAllText(path);
+            True(File.Exists(marker) == (state != "missing"), "Support report changed authorization presence for " + state);
+            foreach (var (file, (time, bytes)) in files)
+            {
+                Equal(time, File.GetLastWriteTimeUtc(file), "Support report touched " + file);
+                True(bytes.SequenceEqual(File.ReadAllBytes(file)), "Support report changed " + file);
+            }
+            True(report.Contains("original failure context"), "Report lost original context");
+            var expected = state == "ready" ? "matches recorded installation" : state;
+            True(report.Contains("Runtime slot evidence: " + expected), "Missing evidence status for " + state);
+        }
+    }
+
+    private static void SupportReportKeepsLatestTimeline()
+    {
+        using var fixture = GameInstallFixture.Create("public");
+        using var model = new LauncherModel(fixture.DataDir);
+        var timeline = Path.Combine(fixture.DataDir, LauncherStorageNames.StartupTimeline);
+        File.WriteAllText(timeline, "obsolete first line\n" + new string('x', 100_000) + "\nlatest event \u2705");
+        foreach (var report in new[] { model.BuildDiagnosticsSummaryForDisplay(), model.BuildRawErrorLogForClipboard(),
+            File.ReadAllText(model.WriteDiagnosticsReport()), LauncherDiagnostics.BuildStartupRecoveryDiagnosticsText(fixture.DataDir) })
+        {
+            True(report.Contains("latest event \u2705"), "Timeline lost the last event");
+            True(!report.Contains("obsolete first line"), "Long timelines must be bounded from the end");
+        }
+    }
+
     private static void DiagnosticReportBoundsFileReads()
     {
         using var preview = new TestPreviewData();

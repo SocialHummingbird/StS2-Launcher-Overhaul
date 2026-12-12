@@ -7,7 +7,6 @@ internal sealed partial class LauncherDiagnosticsCoordinator
 {
     private readonly LauncherModel _model;
     private readonly LauncherView _view;
-    private bool _automaticDiagnosticsWritten;
     internal LauncherDiagnosticsCoordinator(LauncherModel model, LauncherView view)
     {
         _model = model;
@@ -32,13 +31,8 @@ internal sealed partial class LauncherDiagnosticsCoordinator
         view.ShowDiagnosticsConsole();
     }
 
-    internal void DiagnosticsPressed()
-    {
-        var path = TryWriteDiagnosticsReport(DiagnosticsReportWrite.ManualExport());
-        if (path == null)
-            return;
-        ShowDiagnosticsExportResult(path);
-    }
+    internal void DiagnosticsPressed() => RunDiagnosticsAction("Diagnostics export failed", () =>
+        ShowDiagnosticsExportResult(_model.WriteDiagnosticsReport()));
 
     private void ShowDiagnosticsExportResult(string path)
     {
@@ -55,47 +49,6 @@ internal sealed partial class LauncherDiagnosticsCoordinator
         _view.AppendLog(LauncherSharedTextFile.Share(path).AndroidShareSheetLogMessage());
     }
 
-    private readonly struct DiagnosticsReportWrite
-    {
-        private DiagnosticsReportWrite(string failureContext, bool showFailureStatus)
-        {
-            FailureContext = failureContext;
-            ShowFailureStatus = showFailureStatus;
-        }
-
-        internal string FailureContext { get; }
-        internal bool ShowFailureStatus { get; }
-
-        internal static DiagnosticsReportWrite ManualExport() => new("Diagnostics export failed", showFailureStatus: true);
-        internal static DiagnosticsReportWrite AutomaticSnapshot() => new("Automatic diagnostics snapshot failed", showFailureStatus: false);
-    }
-
-    private readonly struct DiagnosticsFailure
-    {
-        private DiagnosticsFailure(string context, Exception exception, bool showStatus, bool includeStackTrace)
-        {
-            Context = context;
-            Exception = exception;
-            ShowStatus = showStatus;
-            IncludeStackTrace = includeStackTrace;
-        }
-
-        private string Context { get; }
-        private Exception Exception { get; }
-        private bool ShowStatus { get; }
-        private bool IncludeStackTrace { get; }
-        private string Detail => IncludeStackTrace ? Exception.ToString() : Exception.Message;
-
-        internal static DiagnosticsFailure ActionFailed(string context, Exception exception) => new(context, exception, showStatus: true, includeStackTrace: true);
-        internal static DiagnosticsFailure ReportWriteFailed(string context, Exception exception, bool showStatus) => new(context, exception, showStatus, includeStackTrace: false);
-        internal void Show(LauncherView view)
-        {
-            LogDiagnosticsFailure(Context, Detail);
-            if (ShowStatus)
-                view.SetStatus($"{Context}. Try again. Technical details were added to the launcher log.", LauncherStatusSeverity.Error);
-        }
-    }
-
     private void RunDiagnosticsAction(string failureContext, Action action)
     {
         try
@@ -104,24 +57,11 @@ internal sealed partial class LauncherDiagnosticsCoordinator
         }
         catch (Exception ex)
         {
-            DiagnosticsFailure.ActionFailed(failureContext, ex).Show(_view);
+            PatchHelper.Log($"[Launcher] {failureContext}: {ex}");
+            _view.SetStatus($"{failureContext}. Try again. Technical details were added to the launcher log.", LauncherStatusSeverity.Error);
         }
     }
 
-    private string TryWriteDiagnosticsReport(DiagnosticsReportWrite report)
-    {
-        try
-        {
-            return _model.WriteDiagnosticsReport();
-        }
-        catch (Exception ex)
-        {
-            DiagnosticsFailure.ReportWriteFailed(report.FailureContext, ex, report.ShowFailureStatus).Show(_view);
-            return default;
-        }
-    }
-
-    private static void LogDiagnosticsFailure(string context, string detail) => PatchHelper.Log($"[Launcher] {context}: {detail}");
     internal void ReportBugPressed() => RunDiagnosticsAction("GitHub issue could not be opened", () =>
     {
         var log = _model.BuildRedactedIssueLog();
@@ -156,19 +96,9 @@ internal sealed partial class LauncherDiagnosticsCoordinator
         if (previousLaunchPhase == null)
             return;
         ShowPreviousLaunchWarning(previousLaunchPhase, LauncherLaunchMarkers.ReadLastLaunchAttempt());
-        WriteAutomaticDiagnosticsOnce();
     }
 
     private void ShowPreviousLaunchWarning(string previousLaunchPhase, LaunchAttemptSummary launchAttempt) => new PreviousLaunchWarning(previousLaunchPhase, launchAttempt).Show(_view);
-    private void WriteAutomaticDiagnosticsOnce()
-    {
-        if (_automaticDiagnosticsWritten)
-            return;
-        _automaticDiagnosticsWritten = true;
-        PatchHelper.Log("[Launcher] Previous launch warning shown; automatic diagnostics deferred to avoid blocking launcher display.");
-        _view.AppendLog("No report was collected automatically. Use Create support report after the launcher is visible so it includes this attempt.");
-    }
-
     private readonly struct PreviousLaunchWarning
     {
         private const string LauncherAvailableMessage = "The launcher stayed open so you can recover or collect diagnostics.";

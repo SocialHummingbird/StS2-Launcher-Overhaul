@@ -182,6 +182,8 @@ internal static partial class Program
             ("restored launch suppresses duplicate synchronization", RestoredLaunchAvoidsAutomaticSync),
             ("recovery owns failed overlay dismissal until controls return", HandoffDismissFailureIsRecoverable),
             ("startup failure signals the waiting game", ControllerFailureEndsLaunchWait),
+            ("support report preserves installation", SupportReportPreservesInstallation),
+            ("support report keeps latest timeline events", SupportReportKeepsLatestTimeline),
             ("restart request validates durable identity and age", RestartRequestValidation),
             ("launch operation owns startup and ignores late success", LaunchOperationLateSuccess),
             ("launch operation observes late faults", LaunchOperationLateFault),

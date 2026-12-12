@@ -67,6 +67,7 @@ internal static partial class LauncherDiagnostics
 
     private static LogcatCapture CaptureLogcat(int lineCount)
     {
+        if (!System.OperatingSystem.IsAndroid()) return LogcatCapture.Unavailable(Unavailable);
         try
         {
             var text = AndroidGodotAppBridge.GetLogcatTail(lineCount);
@@ -91,7 +92,7 @@ internal static partial class LauncherDiagnostics
 
         internal void AppendHeader(StringBuilder sb) => File.AppendHeader(sb);
         internal IEnumerable<string> InterestingLines(FileReadResult read) => SelectInterestingDiagnosticLines(read.ContentLines(), MaxLines);
-        internal FileReadResult Read() => File.Read();
+        internal FileReadResult Read() => File.Read(LargeAttachmentMaxChars);
     }
 
     private readonly struct LogcatCapture

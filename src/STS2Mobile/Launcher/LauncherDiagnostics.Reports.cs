@@ -13,9 +13,9 @@ internal static partial class LauncherDiagnostics
     private const string MissingDiagnosticValue = "<none>";
     internal sealed partial class Snapshot
     {
-        internal Snapshot(string dataDir, string accountName, bool hasSavedCredentials, LauncherLaunchReadiness launchReadiness, string sessionState, string failReason)
+        internal Snapshot(string dataDir, string accountName, bool hasSavedCredentials, string sessionState, string failReason)
         {
-            _state = new LauncherStateReport(dataDir, accountName, hasSavedCredentials, launchReadiness, sessionState, failReason);
+            _state = new LauncherStateReport(dataDir, accountName, hasSavedCredentials, sessionState, failReason);
         }
 
         private readonly LauncherStateReport _state;
@@ -24,7 +24,7 @@ internal static partial class LauncherDiagnostics
         {
             AppendPublicSharingWarning(sb);
             AppendLauncherState(sb, LauncherStateDetail.Detailed);
-            AppendLauncherPreferences(sb, _state.DataDir, _state.LaunchReadiness);
+            AppendLauncherPreferences(sb, _state.DataDir, _state.Evidence);
             AppendFullReportDiagnostics(sb, _state.DataDir);
         }
 
@@ -67,18 +67,18 @@ internal static partial class LauncherDiagnostics
 
         private readonly struct LauncherStateReport
         {
-            internal LauncherStateReport(string dataDir, string accountName, bool hasSavedCredentials, LauncherLaunchReadiness launchReadiness, string sessionState, string failReason)
+            internal LauncherStateReport(string dataDir, string accountName, bool hasSavedCredentials, string sessionState, string failReason)
             {
                 DataDir = dataDir;
                 AccountName = accountName;
                 HasSavedCredentials = hasSavedCredentials;
-                LaunchReadiness = launchReadiness;
+                Evidence = LauncherRuntimeSlotEvidence.ReadSnapshot(dataDir);
                 SessionState = sessionState;
                 FailReason = failReason;
             }
 
             internal string DataDir { get; }
-            internal LauncherLaunchReadiness LaunchReadiness { get; }
+            internal LauncherRuntimeSlotEvidence.Snapshot Evidence { get; }
             private string AccountName { get; }
             private bool HasSavedCredentials { get; }
             private string SessionState { get; }
@@ -102,8 +102,8 @@ internal static partial class LauncherDiagnostics
 
             private void AppendCompact(StringBuilder sb)
             {
-                sb.AppendLine($"Game files ready: {BoolText(LaunchReadiness?.Ready == true)}");
-                sb.AppendLine($"Launch readiness cache status: {ValueOrMissing(LaunchReadiness?.CacheStatus)}");
+                sb.AppendLine($"Runtime slot evidence: {Evidence.Describe(DataDir, LauncherPreferences.ReadGameBranch())}");
+                sb.AppendLine($"Last recorded files ready: {Evidence.FilesReady}");
                 sb.AppendLine($"Session state: {ValueOrMissing(SessionState)}");
             }
         }
@@ -198,6 +198,7 @@ internal static partial class LauncherDiagnostics
         yield return ProcessExitInfo(dataDir);
         yield return AppLifecycle(dataDir);
         yield return StartupTimeline(dataDir);
+        yield return PreviousStartupTimeline(dataDir);
         yield return StartupSceneSnapshot(dataDir);
     }
 
@@ -211,7 +212,7 @@ internal static partial class LauncherDiagnostics
         yield return new DiagnosticDirectory("Mono publish root", Path.Combine(dataDir, LauncherStorageNames.GodotDirectory, LauncherStorageNames.MonoDirectory, LauncherStorageNames.PublishDirectory), 2);
     }
 
-    private static void AppendLauncherPreferences(StringBuilder sb, string dataDir, LauncherLaunchReadiness launchReadiness)
+    private static void AppendLauncherPreferences(StringBuilder sb, string dataDir, LauncherRuntimeSlotEvidence.Snapshot evidence)
     {
         var preferences = LauncherPreferences.ReadActionPreferences();
         var branch = SteamGameBranch.Normalize(preferences.GameBranch);
@@ -239,11 +240,7 @@ internal static partial class LauncherDiagnostics
         sb.AppendLine($"Selected game version slot directory: {SteamGameInstallPaths.VersionSlotDirectory(dataDir, branch)}");
         sb.AppendLine($"Selected game directory: {SteamGameInstallPaths.GameDirectory(dataDir, branch)}");
         sb.AppendLine($"Selected game PCK: {LauncherGameFiles.PckPath(dataDir, branch)}");
-        sb.AppendLine($"Selected game files ready: {BoolText(launchReadiness?.Ready == true)}");
-        sb.AppendLine($"Selected game readiness problem: {ValueOrMissing(launchReadiness?.ReadinessProblem)}");
-        sb.AppendLine($"Selected game readiness cache status: {ValueOrMissing(launchReadiness?.CacheStatus)}");
-        sb.AppendLine($"Selected game readiness phase: {ValueOrMissing(launchReadiness?.EvaluationPhase)}");
-        AppendGameRuntimeSlot(sb, dataDir, branch, launchReadiness);
+        AppendGameRuntimeSlot(sb, dataDir, evidence);
         AppendWorkshopDiagnostics(sb, dataDir);
         sb.AppendLine($"Selected download state: {SteamGameInstallPaths.DownloadStateDirectoryPath(dataDir, branch)}");
         AppendBranchAvailability(sb, dataDir);

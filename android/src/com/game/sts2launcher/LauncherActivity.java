@@ -165,7 +165,22 @@ public class LauncherActivity extends Activity {
 		});
 	}
 
+	// Only accessed by the serial preparation worker. Activity recreation is still the same launch.
+	private static boolean timelineStarted;
+
+	static void beginStartupTimeline(File directory, boolean pendingGameLaunch) {
+		if (pendingGameLaunch) return;
+		File current = new File(directory, LAST_STARTUP_TIMELINE_FILE);
+		if (current.isFile() && !current.renameTo(new File(directory, "previous_startup_timeline.txt"))) {
+			Log.w(TAG, "Unable to rotate startup timeline");
+		}
+	}
+
 	private PreparedRoute prepareStartupRouting(boolean pendingGameLaunch) {
+		if (!timelineStarted) {
+			timelineStarted = true;
+			beginStartupTimeline(getFilesDir(), pendingGameLaunch);
+		}
 		recordStartupPhase("native launcher activity onCreate", "pendingGameLaunch=" + pendingGameLaunch);
 
 		if (shouldUseNativeX86Fallback()) {
