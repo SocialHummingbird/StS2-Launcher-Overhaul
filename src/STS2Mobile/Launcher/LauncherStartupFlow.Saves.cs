@@ -56,7 +56,7 @@ internal static partial class LauncherStartupFlow
         loadSaves();
     }
 
-    private static async Task SynchronizeSavesBeforeLoadAsync(
+    internal static async Task SynchronizeSavesBeforeLoadAsync(
         SaveSyncService service,
         bool skipSync
     )

@@ -14,7 +14,7 @@ internal sealed partial class LauncherController
             _downloads.UpdateDownloadProgress
         );
         _model.DownloadLogReceived += OnMainThread<string>(_view.AppendLog);
-        _model.DownloadCompleted += OnCurrentDownloadMainThread<BranchInstallCompletion>(OnDownloadCompleted);
+        _model.DownloadCompleted += OnCurrentDownloadMainThread<LauncherDownloadResult>(OnDownloadCompleted);
         _model.DownloadFailed += OnCurrentDownloadMainThread<LauncherBranchOperationFailure>(OnDownloadFailed);
         _model.DownloadCancelled += OnCurrentDownloadMainThread<string>(OnDownloadCancelled);
         _model.UpdateCheckCompleted += OnMainThread<LauncherUpdateCheckResult>(_versions.CompleteUpdateCheck);
@@ -42,7 +42,7 @@ internal sealed partial class LauncherController
             StartAutomaticSaveSync();
     }
 
-    private void OnDownloadCompleted(BranchInstallCompletion completion)
+    private void OnDownloadCompleted(LauncherDownloadResult completion)
     {
         _downloads.CompleteDownload(completion);
         RefreshModsPresentation();

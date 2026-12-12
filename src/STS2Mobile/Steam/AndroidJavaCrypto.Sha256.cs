@@ -7,7 +7,6 @@ namespace STS2Mobile.Steam;
 public static partial class AndroidJavaCrypto
 {
     private const string Sha256Base64BridgeMethod = "sha256Base64";
-    private const string Sha256FileBase64BridgeMethod = "sha256FileBase64";
 
     internal static byte[] Sha256HashData(ReadOnlySpan<byte> data)
     {
@@ -29,10 +28,6 @@ public static partial class AndroidJavaCrypto
             return SHA256.HashData(fs);
         }
 
-        return CallBase64Bridge(
-            "file SHA-256",
-            Sha256FileBase64BridgeMethod,
-            "Android Java file SHA-256 bridge returned an empty response",
-            path);
+        return Convert.FromBase64String(AndroidGodotAppBridge.FileSha256Base64(path));
     }
 }

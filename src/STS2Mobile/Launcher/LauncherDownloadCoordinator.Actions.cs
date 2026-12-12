@@ -13,19 +13,24 @@ internal sealed partial class LauncherDownloadCoordinator
         DownloadPressed();
     }
 
-    internal void DownloadPressed()
+    internal async void DownloadPressed()
     {
         if (_model.SelectedVersionOperationIsRunning)
             return;
         var selectedBranch = LauncherPreferences.ReadGameBranch();
-        if (TryStartAutomaticRepair(selectedBranch))
+        var route = await InspectSelectedAsync();
+        if (!route.HasValue) return;
+        if (route == LauncherInstallRoute.Repair)
+        {
+            HandleRecovery(route.Value);
             return;
+        }
 
         var downloadProblem = LauncherBranchCatalog.SelectedOptionDownloadProblem(
             selectedBranch,
             LauncherBranchCatalog.ReadVisibleBranches(_model.DataDir)
         );
-        if (LauncherGameFiles.HasBranchMetadataProblem(_model.DataDir, selectedBranch))
+        if (route == LauncherInstallRoute.Redownload)
         {
             if (!string.IsNullOrWhiteSpace(downloadProblem))
             {
@@ -55,7 +60,7 @@ internal sealed partial class LauncherDownloadCoordinator
             return;
         }
 
-        _ = DownloadAsync();
+        await RunSelectedVersionOperationAsync(selectedBranch, route.Value);
     }
 
     internal void RedownloadPressed()
@@ -97,7 +102,7 @@ internal sealed partial class LauncherDownloadCoordinator
             {
                 _view.SetStatus("Selected branch files removed. Downloading a fresh copy from Steam...", LauncherStatusSeverity.Working);
                 _view.AppendLog("Selected branch files removed before replacement download. Saves and other branches were left in place.");
-                await RunSelectedVersionOperationAsync(branch, automaticRepairOnly: false);
+                await RunSelectedVersionOperationAsync(branch, LauncherInstallRoute.Download);
             }
             else
             {

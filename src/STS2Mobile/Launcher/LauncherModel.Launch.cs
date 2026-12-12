@@ -19,11 +19,12 @@ internal partial class LauncherModel
     {
         var action = safe ? "safe" : "normal";
         LauncherLaunchMarkers.RecordPhase("launch model entered", action);
-        if (!SelectedGameVersionReadyForLaunch(readiness, out var readinessProblem))
-            return LauncherLaunchHandoffResult.Failed(LauncherLaunchAttemptPhases.BlockedInModel, readinessProblem, writePatchLog: true);
+        if (readiness?.Ready != true)
+            throw new InvalidOperationException("Launch requires an authorized runtime.");
+        if (!LauncherRuntimeSlotEvidence.IsAuthorized(_dataDir, readiness.RuntimeSlot.GameIdentity,
+            readiness.RuntimeSlot.RuntimePack.PackId, out var problem))
+            return LauncherLaunchHandoffResult.Failed(LauncherLaunchAttemptPhases.BlockedInModel, problem, writePatchLog: true);
         if (modReadiness == null) throw new InvalidOperationException("Mod source preparation is missing.");
-        STS2Mobile.Patches.ModLoaderPatches.Prepare(modReadiness.Plan, attemptId, readiness.GameIdentityId,
-            readiness.RuntimeSlot.RuntimePack.PackId, readiness.RuntimeSlot.ReleaseInfoPath, readiness.Branch);
         timingSnapshot ??= LauncherLaunchAttemptTiming.NotMeasured;
         if (TrySignalInProcessLaunch(readiness, modReadiness, safe, launchSource, attemptId, timingSnapshot))
             return LauncherLaunchHandoffResult.Success(LauncherLaunchAttemptPhases.InProcessSignalled);
@@ -51,6 +52,8 @@ internal partial class LauncherModel
             return false;
         }
 
+        ModLoaderPatches.Prepare(modReadiness.Plan, attemptId, readiness.GameIdentityId,
+            readiness.RuntimeSlot.RuntimePack.PackId, readiness.RuntimeSlot.ReleaseInfoPath, readiness.Branch);
         if (!_launchTcs.TrySetResult(safe))
         {
             LauncherLaunchMarkers.RecordPhase("in-process launch signal failed", $"branch={selectedBranch}");
@@ -61,27 +64,6 @@ internal partial class LauncherModel
         LauncherLaunchMarkers.RecordPhase("in-process launch signalled", $"branch={selectedBranch}");
         LauncherLaunchMarkers.WriteLaunchAttempt(LauncherLaunchAttemptPhases.InProcessSignalled, safe ? "safe" : "normal", launchSource, attemptId, readiness, modReadiness, preparedReadinessUsed: true, timingSnapshot(), "Launch signal delivered to current game process from prepared readiness");
         return true;
-    }
-
-    private static bool SelectedGameVersionReadyForLaunch(LauncherLaunchReadiness readiness, out string problem)
-    {
-        if (readiness == null)
-        {
-            problem = "Launch blocked: selected game version readiness was not prepared.";
-            LauncherLaunchMarkers.RecordPhase("launch model blocked", problem);
-            return false;
-        }
-
-        var authorizationProblem = string.Empty;
-        if (readiness.Ready && readiness.HasCurrentLaunchAuthorization(out authorizationProblem))
-        {
-            problem = "";
-            return true;
-        }
-
-        problem = readiness.Ready ? $"Launch blocked: {authorizationProblem}" : readiness.ReadinessProblem;
-        LauncherLaunchMarkers.RecordPhase("launch model blocked", problem);
-        return false;
     }
 
     private LauncherLaunchHandoffResult RestartForLaunch(bool safe, LauncherLaunchReadiness readiness, LauncherModLaunchReadiness modReadiness, string launchSource, string attemptId, Func<LauncherLaunchAttemptTiming> timingSnapshot)

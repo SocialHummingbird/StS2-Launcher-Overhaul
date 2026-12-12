@@ -46,13 +46,13 @@ internal sealed partial class LauncherUI
         Callable.From(StartControllerSafely).CallDeferred();
     }
 
-    private void StartControllerSafely()
+    private async void StartControllerSafely()
     {
         try
         {
             LauncherLaunchMarkers.RecordPhase("launcher controller starting");
             PatchHelper.Log("Launcher controller starting");
-            _controller.Start();
+            await _controller.StartAsync();
             LauncherLaunchMarkers.RecordPhase("launcher controller started");
             PatchHelper.Log("Launcher controller started");
         }

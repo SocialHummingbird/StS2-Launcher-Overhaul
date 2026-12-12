@@ -4,17 +4,31 @@ using STS2Mobile.Steam;
 
 namespace STS2Mobile.Launcher;
 
+internal enum LauncherInstallRoute
+{
+    Ready,
+    Download,
+    Resume,
+    Repair,
+    Redownload
+}
+
 internal static partial class LauncherGameFiles
 {
-    internal static bool HasBranchMetadataProblem(string dataDir, string branch)
+    internal static LauncherInstallRoute InspectInstall(string dataDir, string branch)
     {
         branch = SteamGameBranch.Normalize(branch);
-        return !LauncherPendingDownload.Inspect(dataDir, branch).CanResume
-            && IsValidPck(PckPath(dataDir, branch))
-            && LocalPckRepairOperation.ClassifyForLauncherRouting(
-                dataDir,
-                branch
-            ) == InstalledGameVersionReadiness.RedownloadRequired;
+        if (LauncherPendingDownload.Inspect(dataDir, branch).CanResume)
+            return LauncherInstallRoute.Resume;
+        if (!IsValidPck(PckPath(dataDir, branch)))
+            return LauncherInstallRoute.Download;
+
+        return LocalPckRepairOperation.ClassifyForLauncherRouting(dataDir, branch) switch
+        {
+            InstalledGameVersionReadiness.AutomaticRepair => LauncherInstallRoute.Repair,
+            InstalledGameVersionReadiness.Ready => LauncherInstallRoute.Ready,
+            _ => LauncherInstallRoute.Redownload
+        };
     }
 
     internal static bool BranchMarkerReady(string dataDir, string branch)

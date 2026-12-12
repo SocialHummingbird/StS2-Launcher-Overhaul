@@ -15,50 +15,30 @@ internal static partial class Program
             AndroidPckPreparationVersions.V1,
             ManagedReadinessEntries()
         );
-        var ready = 0;
-        var automaticRepair = 0;
-        var redownloadConfirmation = 0;
-        var destructiveReset = 0;
+        var original = File.ReadAllBytes(repairable.PckPath);
+        Equal(LauncherInstallRoute.Repair, LauncherGameFiles.InspectInstall(repairable.DataDir, repairable.Branch),
+            "A repairable installation must select local repair only");
+        True(original.SequenceEqual(File.ReadAllBytes(repairable.PckPath)), "Inspecting the repair route must leave the archive alone");
 
-        LauncherDownloadCoordinator.RouteInstalledVersionReadiness(
-            LocalPckRepairOperation.ClassifyForLauncherRouting(
-                repairable.DataDir,
-                repairable.Branch
-            ),
-            ready: () => ready++,
-            automaticRepair: () => automaticRepair++,
-            redownloadRequired: () =>
-            {
-                redownloadConfirmation++;
-                destructiveReset++;
-            }
-        );
-
-        Equal(0, ready, "AutomaticRepair must not continue with stale v1 readiness.");
-        Equal(1, automaticRepair, "AutomaticRepair must start the local repair exactly once.");
-        Equal(0, redownloadConfirmation, "AutomaticRepair must not show redownload confirmation.");
-        Equal(0, destructiveReset, "AutomaticRepair must never invoke destructive reset.");
-
-        automaticRepair = 0;
         using var unrecoverable = CreateReadinessFixture(
             AndroidPckPreparationVersions.V1,
             ManagedReadinessEntries()
                 .Where(entry => entry.Path != ManagedFmodPckForms.GameScenePath)
                 .ToArray()
         );
-        LauncherDownloadCoordinator.RouteInstalledVersionReadiness(
-            LocalPckRepairOperation.ClassifyForLauncherRouting(
-                unrecoverable.DataDir,
-                unrecoverable.Branch
-            ),
-            ready: () => ready++,
-            automaticRepair: () => automaticRepair++,
-            redownloadRequired: () => redownloadConfirmation++
-        );
+        Equal(LauncherInstallRoute.Redownload, LauncherGameFiles.InspectInstall(unrecoverable.DataDir, unrecoverable.Branch),
+            "Unrecoverable files require confirmation before redownload, without attempting automatic repair");
+        True(File.Exists(unrecoverable.PckPath), "Routing must not reset files before confirmation");
+    }
 
-        Equal(0, automaticRepair, "RedownloadRequired must not attempt local repair.");
-        Equal(1, redownloadConfirmation, "RedownloadRequired must preserve the confirmation route.");
-        Equal(0, destructiveReset, "Routing to confirmation must not reset files before confirmation.");
+    private static void LauncherInstallRoutingRechecksChanges()
+    {
+        using var fixture = CreateReadinessFixture(AndroidPckPreparationVersions.V2, ManagedReadinessEntries());
+        Equal(LauncherInstallRoute.Ready, LauncherGameFiles.InspectInstall(fixture.DataDir, fixture.Branch),
+            "A complete installation must select Play");
+        File.Delete(fixture.PckPath);
+        Equal(LauncherInstallRoute.Download, LauncherGameFiles.InspectInstall(fixture.DataDir, fixture.Branch),
+            "A later decision must discard the old route");
     }
 
     private static void AutomaticRepairModelUsesExistingGuardAndCompletion()
@@ -81,7 +61,11 @@ internal static partial class Program
         LauncherBranchOperationFailure? failure = null;
         var steamSessionTransitions = 0;
         var progressMessages = new List<string>();
-        model.DownloadCompleted += value => completion = value;
+        model.DownloadCompleted += value =>
+        {
+            completion = value.Completion;
+            Equal(fixture.Branch, value.Readiness.Branch, "Completion must carry the validated branch");
+        };
         model.DownloadFailed += value => failure = value;
         model.SessionStateChanged += _ => steamSessionTransitions++;
         model.DownloadProgressChanged += value => value.ApplyTo(
@@ -97,7 +81,7 @@ internal static partial class Program
             "The production-shaped v1 fixture must enter the real automatic-repair route."
         );
 
-        model.StartDownloadAsync(fixture.Branch)
+        model.StartDownloadAsync(fixture.Branch, LauncherGameFiles.InspectInstall(fixture.DataDir, fixture.Branch))
             .GetAwaiter()
             .GetResult();
 

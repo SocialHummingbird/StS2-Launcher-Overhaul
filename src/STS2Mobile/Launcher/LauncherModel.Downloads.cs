@@ -5,13 +5,15 @@ using System.Threading.Tasks;
 using STS2Mobile.Patches;
 
 namespace STS2Mobile.Launcher;
+internal sealed record LauncherDownloadResult(BranchInstallCompletion Completion, LauncherLaunchReadiness Readiness);
+
 internal partial class LauncherModel
 {
     private readonly LauncherDownloadLifetime _downloadLifetime = new();
     private int _downloadGeneration;
     internal event Action<DepotDownloader.DownloadProgress> DownloadProgressChanged;
     internal event Action<string> DownloadLogReceived;
-    internal event Action<BranchInstallCompletion> DownloadCompleted;
+    internal event Action<LauncherDownloadResult> DownloadCompleted;
     internal event Action<LauncherBranchOperationFailure> DownloadFailed;
     internal event Action<string> DownloadCancelled;
     internal event Action<LauncherUpdateCheckResult> UpdateCheckCompleted;
@@ -118,7 +120,7 @@ internal partial class LauncherModel
         return IsLoggedIn && _steamSession.TryGetConnection(out var connection) ? connection : null;
     }
 
-    private void RaiseDownloadCompleted(BranchInstallCompletion completion) => Raise(DownloadCompleted, completion, nameof(DownloadCompleted));
+    private void RaiseDownloadCompleted(LauncherDownloadResult completion) => Raise(DownloadCompleted, completion, nameof(DownloadCompleted));
     private void RaiseDownloadCancelled(string branch) => Raise(DownloadCancelled, branch, nameof(DownloadCancelled));
     private void RaiseDownloadFailed(string branch, string message) => Raise(DownloadFailed, new LauncherBranchOperationFailure(branch, message), nameof(DownloadFailed));
     private void RaiseDownloadLogReceived(string message) => Raise(DownloadLogReceived, message, nameof(DownloadLogReceived));
@@ -164,16 +166,14 @@ internal partial class LauncherModel
         return downloader;
     }
 
-    internal Task StartDownloadAsync(string branch) => StartSelectedVersionOperationAsync(branch, automaticRepairOnly: false);
-    internal Task StartAutomaticRepairAsync(string branch) => StartSelectedVersionOperationAsync(branch, automaticRepairOnly: true);
-    private Task StartSelectedVersionOperationAsync(string branch, bool automaticRepairOnly)
+    internal Task StartDownloadAsync(string branch, LauncherInstallRoute route)
     {
         lock (_downloadSync)
         {
             branch = STS2Mobile.Steam.SteamGameBranch.Normalize(branch);
-            automaticRepairOnly |= LocalPckRepairOperation.ClassifyForLauncherRouting(_dataDir, branch) == InstalledGameVersionReadiness.AutomaticRepair;
+            var automaticRepairOnly = route == LauncherInstallRoute.Repair;
             LauncherLaunchMarkers.RecordPhase(automaticRepairOnly ? "automatic PCK repair model start" : "download model start", $"branch={branch}; localRepairOnly={automaticRepairOnly}");
-            BranchInstallCompletion completion = null;
+            LauncherDownloadResult result = null;
             var generation = 0;
             var operationToken = CancellationToken.None;
             var operation = _downloadLifetime.TryRunAsync(async token =>
@@ -181,18 +181,26 @@ internal partial class LauncherModel
                 operationToken = token;
                 generation = Interlocked.Increment(ref _downloadGeneration);
                 LauncherLaunchReadinessCache.Clear(automaticRepairOnly ? "automatic PCK repair model started" : "download model started");
+                BranchInstallCompletion completion;
                 if (automaticRepairOnly)
-                {
                     completion = await RunAutomaticPckRepairCoreAsync(branch, generation).ConfigureAwait(false);
-                    return;
+                else
+                {
+                    token.ThrowIfCancellationRequested();
+                    var connection = await GetDepotConnectionAsync().ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
+                    if (connection == null)
+                        throw new InvalidOperationException(NotConnectedMessage);
+                    completion = await RunDownloadAsync(connection, branch, token, generation).ConfigureAwait(false);
                 }
 
-                token.ThrowIfCancellationRequested();
-                var connection = await GetDepotConnectionAsync().ConfigureAwait(false);
-                token.ThrowIfCancellationRequested();
-                if (connection == null)
-                    throw new InvalidOperationException(NotConnectedMessage);
-                completion = await RunDownloadAsync(connection, branch, token, generation).ConfigureAwait(false);
+                // Keep reset, retry and disposal behind the same lifetime as the download.
+                _downloadLifetime.EnterLocalRepair();
+                RaiseCurrentDownload(generation, () => RaiseDownloadProgressChanged(
+                    DepotDownloader.DownloadProgress.Status("Checking downloaded game files…")));
+                var readiness = await Task.Run(() => LauncherLaunchReadiness.EvaluateCompletedInstall(
+                    _dataDir, completion.GameIdentity, "completed download runtime evidence refresh")).ConfigureAwait(false);
+                result = new LauncherDownloadResult(completion, readiness);
             }, pausable: !automaticRepairOnly);
             if (operation == null)
             {
@@ -201,11 +209,11 @@ internal partial class LauncherModel
                 return Task.CompletedTask;
             }
 
-            return CompleteSelectedVersionOperationAsync(operation, branch, generation, operationToken, () => completion);
+            return CompleteSelectedVersionOperationAsync(operation, branch, generation, operationToken, () => result);
         }
     }
 
-    private async Task CompleteSelectedVersionOperationAsync(Task operation, string branch, int generation, CancellationToken token, Func<BranchInstallCompletion> completion)
+    private async Task CompleteSelectedVersionOperationAsync(Task operation, string branch, int generation, CancellationToken token, Func<LauncherDownloadResult> completion)
     {
         try
         {

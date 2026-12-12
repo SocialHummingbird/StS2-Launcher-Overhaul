@@ -22,14 +22,10 @@ internal sealed partial class LauncherController
     private void SafeLaunchPressed()
         => LaunchAfterSaveSync(() => LaunchOrRepair(_launch.SafeLaunchPressed));
 
-    private void LaunchOrRepair(Action launch)
+    private async void LaunchOrRepair(Action launch)
     {
-        if (_downloads.TryStartAutomaticRepair(launch)
-            || _downloads.TryShowDownloadRecovery())
-        {
-            return;
-        }
-
+        var route = await _downloads.InspectSelectedAsync();
+        if (!route.HasValue || _downloads.HandleRecovery(route.Value, launch)) return;
         launch();
     }
 

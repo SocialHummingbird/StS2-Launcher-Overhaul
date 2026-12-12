@@ -6,21 +6,18 @@ internal sealed class LauncherBranchSwitchCoordinator
     private readonly LauncherModel _model;
     private readonly LauncherView _view;
     private readonly LauncherVersionCoordinator _versions;
-    private readonly LauncherLaunchCoordinator _launch;
     private readonly LauncherDownloadCoordinator _downloads;
 
     internal LauncherBranchSwitchCoordinator(
         LauncherModel model,
         LauncherView view,
         LauncherVersionCoordinator versions,
-        LauncherLaunchCoordinator launch,
         LauncherDownloadCoordinator downloads
     )
     {
         _model = model;
         _view = view;
         _versions = versions;
-        _launch = launch;
         _downloads = downloads;
     }
 
@@ -78,33 +75,6 @@ internal sealed class LauncherBranchSwitchCoordinator
         _view.AppendLog($"Game version set to {STS2Mobile.Steam.SteamGameBranch.DisplayName(branch)}.");
         _view.AppendLog(STS2Mobile.Steam.SteamGameBranch.SelectorInstallSlotHelpText(branch));
 
-        if (_downloads.TryStartAutomaticRepair(branch)
-            || _downloads.TryShowDownloadRecovery(branch))
-        {
-            return;
-        }
-
-        var readiness = _launch.RefreshSelectedDownloadedStateEvidence(
-            branch,
-            "branch switch downloaded-state readiness"
-        );
-        if (readiness.Ready)
-        {
-            _launch.ShowReadyToLaunch(
-                _launch.SelectedVersionReadyStatus(readiness),
-                LaunchUpdateAction.Visible,
-                LauncherStatusSeverity.Ready
-            );
-            return;
-        }
-
-        var readinessProblem = readiness.ReadinessProblem;
-        _view.SetStatus(
-            readinessProblem
-                ?? "Selected game version is not downloaded. Download game files to continue.",
-            LauncherStatusSeverity.Warning
-        );
-        _view.HideActions();
-        _downloads.ShowDownloadReadyAction();
+        _ = _downloads.ShowSelectedVersionAsync();
     }
 }

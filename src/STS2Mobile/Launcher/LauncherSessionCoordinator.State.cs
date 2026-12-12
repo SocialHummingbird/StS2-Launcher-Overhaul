@@ -50,12 +50,7 @@ internal sealed partial class LauncherSessionCoordinator
     private void ShowLoggedIn()
     {
         _model.MarkConnectionResolved();
-        if (_downloads.TryStartAutomaticRepair()
-            || _downloads.TryShowDownloadRecovery())
-        {
-            return;
-        }
-        _launch.ShowLoggedIn(_downloads.ShowDownloadReadyAction);
+        _ = _downloads.ShowSelectedVersionAsync();
     }
 
     private void ShowFailed()

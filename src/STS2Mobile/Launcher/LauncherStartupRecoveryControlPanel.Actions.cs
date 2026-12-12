@@ -49,30 +49,13 @@ internal sealed partial class LauncherStartupRecoveryControlPanel
         }
     }
 
-    private void RestartWithSafeLaunch()
+    private async void RestartWithSafeLaunch()
     {
         string attemptId = null;
         try
         {
             var dataDir = AppPaths.AppPrivateDataDir;
             var branch = LauncherPreferences.ReadGameBranch();
-            var readiness = LauncherLaunchReadiness.Evaluate(
-                dataDir,
-                branch,
-                "startup recovery safe-launch authorization"
-            );
-            var problem = readiness.ReadinessProblem;
-            if (!readiness.Ready
-                || !readiness.HasCurrentLaunchAuthorization(out problem))
-            {
-                PatchHelper.Log(
-                    $"Startup recovery safe launch blocked: {problem ?? readiness.ReadinessProblem}"
-                );
-                _detail.Text = "Safe launch needs prepared game files. Returning to the launcher.";
-                AndroidGodotAppBridge.RestartApp();
-                return;
-            }
-
             attemptId = LaunchAttemptContext.CreateAttemptId();
             if (!LauncherHandoffStateOwner.Shared.Begin(attemptId))
             {
@@ -83,6 +66,17 @@ internal sealed partial class LauncherStartupRecoveryControlPanel
                 return;
             }
 
+            Layer.ProcessMode = Node.ProcessModeEnum.Disabled;
+            _detail.Text = "Checking game files for Safe Start…";
+            var readiness = await System.Threading.Tasks.Task.Run(() =>
+            {
+                var prepared = LauncherLaunchReadiness.Evaluate(dataDir, branch, "startup recovery safe-launch authorization");
+                if (!prepared.HasCurrentLaunchAuthorization(out var problem))
+                    throw new InvalidOperationException(prepared.Ready ? problem : prepared.ReadinessProblem);
+                return prepared;
+            });
+            if (LauncherPreferences.ReadGameBranch() != branch)
+                throw new InvalidOperationException("The selected branch changed. Return to the launcher and try again.");
             var acceptance = AndroidGodotAppBridge.RequestLaunchRestart(
                 LauncherRestartRequest.Create(attemptId, safe: true, readiness));
             if (!acceptance.Accepted)
@@ -106,6 +100,8 @@ internal sealed partial class LauncherStartupRecoveryControlPanel
         {
             if (!string.IsNullOrWhiteSpace(attemptId))
                 LauncherHandoffStateOwner.Shared.Fail(attemptId);
+            if (!GodotObject.IsInstanceValid(Layer)) return;
+            Layer.ProcessMode = Node.ProcessModeEnum.Inherit;
             _detail.Text = $"Safe restart failed: {ex.GetBaseException().Message}";
             PatchHelper.Log(
                 $"Startup recovery safe launch authorization failed: {ex.GetBaseException().Message}"

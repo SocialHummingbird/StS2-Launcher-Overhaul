@@ -1361,7 +1361,17 @@ public class GodotApp extends GodotActivity {
         catch (Exception ignored) { return ""; }
     }
 
-	public String prepareRuntimePackForLaunch(
+	private static final AndroidFileWork FILE_WORK = new AndroidFileWork(LauncherActivity.PREPARATION_WORKER);
+
+	public static String pollLauncherFileWork(String id) {
+		return FILE_WORK.poll(id);
+	}
+
+	public String startRuntimePackPreparation(String branch, String identity, String packId) {
+		return FILE_WORK.submit(() -> prepareRuntimePackForLaunch(branch, identity, packId));
+	}
+
+	private String prepareRuntimePackForLaunch(
 		String expectedBranch,
 		String expectedGameIdentityId,
 		String expectedRuntimePackId
@@ -3054,7 +3064,11 @@ public class GodotApp extends GodotActivity {
 		}
 	}
 
-	public String sha256FileBase64(String path) {
+	public static String startFileSha256(String path) {
+		return FILE_WORK.submit(() -> sha256FileBase64(path));
+	}
+
+	private static String sha256FileBase64(String path) throws Exception {
 		try (InputStream in = new FileInputStream(new File(path))) {
 			MessageDigest digest = MessageDigest.getInstance("SHA-256");
 			byte[] buffer = new byte[65536];
@@ -3063,9 +3077,6 @@ public class GodotApp extends GodotActivity {
 				digest.update(buffer, 0, read);
 			}
 			return Base64.encodeToString(digest.digest(), Base64.NO_WRAP);
-		} catch (Exception e) {
-			Log.e(TAG, "File SHA-256 bridge failed", e);
-			return null;
 		}
 	}
 

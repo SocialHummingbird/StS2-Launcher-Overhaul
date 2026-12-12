@@ -42,7 +42,8 @@ internal static partial class LauncherRuntimePatchValidationEvidence
             var branch = LauncherPreferences.ReadGameBranch();
             var failures = result.FailureMessages().Take(20).ToArray();
             var status = result.CriticalFailed ? "critical_failed" : result.HasFailures ? "passed_with_noncritical_failures" : "passed";
-            var slot = GameRuntimeSlot.Inspect(dataDir, branch);
+            // This is a record of patch application, not another authorization pass.
+            var slot = LauncherRuntimeSlotEvidence.ReadSnapshot(dataDir);
             var payload = new
             {
                 status,
@@ -54,12 +55,11 @@ internal static partial class LauncherRuntimePatchValidationEvidence
                 gameIdentityId = slot.GameIdentityId,
                 selectedPckSha256 = slot.PckSha256,
                 selectedSourceAssemblySha256 = slot.SourceAssemblySha256,
-                activeAndroidAssemblySha256 = slot.ActiveAndroidAssemblySha256,
-                runtimePackId = slot.RuntimePack?.PackId ?? string.Empty,
+                activeAndroidAssemblySha256 = slot.ActiveAssemblySha256,
+                runtimePackId = slot.RuntimePackId,
                 runtimePackStatus = slot.RuntimePackUsabilityStatus,
                 patchCompatibleBeforeLaunch = !result.CriticalFailed,
-                runtimeCompatibleBeforeLaunch = slot.RuntimeCompatible,
-                playableBeforeLaunch = slot.Playable && !result.CriticalFailed,
+                recordedRuntimeBranch = slot.Branch,
                 criticalFailed = result.CriticalFailed,
                 hasFailures = result.HasFailures,
                 appliedPatchCount = result.AppliedPatchCount,

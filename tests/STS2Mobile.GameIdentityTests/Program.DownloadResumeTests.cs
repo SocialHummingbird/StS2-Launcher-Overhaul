@@ -26,7 +26,7 @@ internal static partial class Program
         );
 
         True(
-            !LauncherGameFiles.HasBranchMetadataProblem(fixture.DataDir, fixture.Branch),
+            LauncherGameFiles.InspectInstall(fixture.DataDir, fixture.Branch) == LauncherInstallRoute.Resume,
             "Interrupted game downloads with valid target depots must resume without requiring destructive redownload."
         );
         True(
@@ -215,7 +215,7 @@ internal static partial class Program
         model.DownloadFailed += _ => failed++;
         try
         {
-            model.StartDownloadAsync(fixture.Branch).GetAwaiter().GetResult();
+            model.StartDownloadAsync(fixture.Branch, LauncherInstallRoute.Ready).GetAwaiter().GetResult();
             Equal(0, failed, "Rejecting a duplicate start must not publish failure that re-enables the active download UI.");
             True(model.SelectedVersionOperationIsRunning, "The original operation must retain ownership after a duplicate start.");
         }
@@ -354,7 +354,7 @@ internal static partial class Program
     private static void CompleteDownloadTerminalForTest(LauncherModel model, string branch, Task operation, CancellationToken token)
     {
         var method = typeof(LauncherModel).GetMethod("CompleteSelectedVersionOperationAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var completion = new Func<BranchInstallCompletion>(() => throw new InvalidOperationException("A failed operation cannot complete successfully."));
+        var completion = new Func<LauncherDownloadResult>(() => throw new InvalidOperationException("A failed operation cannot complete successfully."));
         ((Task)method.Invoke(model, new object[] { operation, branch, 0, token, completion })!).GetAwaiter().GetResult();
     }
 }

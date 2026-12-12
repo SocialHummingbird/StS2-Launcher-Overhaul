@@ -7,7 +7,7 @@ namespace STS2Mobile;
 internal static class AndroidBridgeDispatcher
 {
     private const int BridgeTimeoutMs = 180_000;
-    private static readonly ConcurrentQueue<BridgeRequest> Requests = new();
+    private static readonly ConcurrentQueue<Action> Requests = new();
     private static readonly object StateLock = new();
     private static int _mainThreadId;
     private static bool _registered;
@@ -44,8 +44,9 @@ internal static class AndroidBridgeDispatcher
         if (!CanPumpOnCurrentThread())
             return;
 
-        while (Requests.TryDequeue(out var request))
-            request.Execute();
+        // Work submitted by a poll must wait for the next frame.
+        for (var remaining = Requests.Count; remaining > 0 && Requests.TryDequeue(out var request); remaining--)
+            request();
     }
 
     internal static T Run<T>(Func<T> action)
@@ -54,8 +55,32 @@ internal static class AndroidBridgeDispatcher
             return action();
 
         var request = new BridgeRequest<T>(action);
-        Requests.Enqueue(request);
+        Requests.Enqueue(request.Execute);
         return request.Wait(BridgeTimeoutMs);
+    }
+
+    internal static string RunFileWork(Func<string> start, Func<string, string> poll)
+    {
+        if (!ShouldDispatch())
+            throw new InvalidOperationException("Android file preparation requires a worker and the Godot frame pump.");
+
+        var submit = new BridgeRequest<string>(start);
+        Requests.Enqueue(submit.Execute);
+        var id = submit.Wait(BridgeTimeoutMs);
+        if (string.IsNullOrEmpty(id))
+            throw new InvalidOperationException("Android did not accept the file operation.");
+
+        // Once submitted, keep the caller's preparation lock until the native mutation settles.
+        // The frame pump polls once per frame, including after a suspended app resumes.
+        while (true)
+        {
+            var request = new BridgeRequest<string>(() => poll(id));
+            Requests.Enqueue(request.Execute);
+            var result = request.Wait(Timeout.Infinite);
+            if (result == "") continue;
+            if (result?.StartsWith("+", StringComparison.Ordinal) == true) return result[1..];
+            throw new InvalidOperationException(result?.TrimStart('-') ?? "Android file result is unavailable.");
+        }
     }
 
     private static bool ShouldDispatch()
@@ -80,14 +105,9 @@ internal static class AndroidBridgeDispatcher
         }
     }
 
-    private abstract class BridgeRequest
+    internal sealed class BridgeRequest<T>
     {
-        internal abstract void Execute();
-    }
-
-    private sealed class BridgeRequest<T> : BridgeRequest
-    {
-        private readonly Func<T> _action;
+        private Func<T> _action;
         private readonly ManualResetEventSlim _completed = new();
         private Exception _exception;
         private T _result;
@@ -97,11 +117,13 @@ internal static class AndroidBridgeDispatcher
             _action = action;
         }
 
-        internal override void Execute()
+        internal void Execute()
         {
+            var action = Interlocked.Exchange(ref _action, null);
+            if (action == null) return;
             try
             {
-                _result = _action();
+                _result = action();
             }
             catch (Exception ex)
             {
@@ -116,7 +138,13 @@ internal static class AndroidBridgeDispatcher
         internal T Wait(int timeoutMs)
         {
             if (!_completed.Wait(timeoutMs))
-                throw new TimeoutException("Android bridge call timed out waiting for the Godot main thread.");
+            {
+                if (Interlocked.Exchange(ref _action, null) != null)
+                    throw new TimeoutException("Android bridge call timed out waiting for the Godot main thread.");
+
+                // The frame already took ownership. Do not let a retry overlap its writes.
+                _completed.Wait();
+            }
 
             if (_exception != null)
                 throw _exception;

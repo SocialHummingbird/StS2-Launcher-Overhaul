@@ -44,7 +44,6 @@ internal sealed partial class LauncherController
             model,
             view,
             _versions,
-            _launch,
             _downloads
         );
         _branchSwitch.GameBranchApplied += RefreshModsPresentation;
@@ -65,7 +64,7 @@ internal sealed partial class LauncherController
         _runOnMainThread = runOnMainThread;
     }
 
-    internal void Start()
+    internal async System.Threading.Tasks.Task StartAsync()
     {
         LauncherLaunchMarkers.RecordPhase("launcher controller wiring", "Wire model events");
         STS2Mobile.PatchHelper.Log("Launcher controller phase: wire model events");
@@ -81,14 +80,21 @@ internal sealed partial class LauncherController
         STS2Mobile.PatchHelper.Log("Launcher controller phase complete: initialize action preferences");
         LauncherLaunchMarkers.RecordPhase("launcher session flow start");
         STS2Mobile.PatchHelper.Log("Launcher controller phase: start session flow");
-        var fastPathReady = _session.StartSessionFlow();
-        RefreshSaveSyncPresentation();
+
         if (_model.MountedLaunch is { } restored)
         {
+            // The restored request already owns the launch. Configure saves without starting a second login flow.
+            var login = _model.StartSession();
+            if (login == LauncherModel.FastPathOutcome.ReadyToLaunch)
+                _view.ShowSavedSteamLogin();
+            _launch.ShowLaunchActions(LaunchUpdateAction.Visible);
+            RefreshSaveSyncPresentation();
             LaunchAfterSaveSync(() => LaunchOrRepair(() => _launch.AutoLaunchRequested(restored.Safe)));
         }
         else
         {
+            var fastPathReady = await _session.StartSessionFlowAsync();
+            RefreshSaveSyncPresentation();
             RefreshModsPresentation();
             if (fastPathReady)
                 StartAutomaticSaveSync();

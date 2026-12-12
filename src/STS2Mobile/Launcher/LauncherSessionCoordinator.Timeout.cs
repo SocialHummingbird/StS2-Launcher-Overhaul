@@ -23,8 +23,12 @@ internal sealed partial class LauncherSessionCoordinator
         if (_model.ShouldIgnoreConnectionTimeout(sessionAttemptId))
             return;
 
-        var outcome = CreateConnectionTimeoutOutcome();
-        _runOnMainThread(() => outcome.Apply(_view, _launch));
+        var outcome = await Task.Run(CreateConnectionTimeoutOutcome);
+        _runOnMainThread(() =>
+        {
+            if (!_model.ShouldIgnoreConnectionTimeout(sessionAttemptId))
+                outcome.Apply(_view, _launch);
+        });
     }
 
     private ConnectionTimeoutOutcome CreateConnectionTimeoutOutcome()
@@ -87,7 +91,7 @@ internal sealed partial class LauncherSessionCoordinator
             if (_readiness != null && _launchAction.HasValue)
             {
                 launch.ShowReadyToLaunch(
-                    launch.SelectedVersionReadyStatus(_status, _readiness),
+                    $"{_status}. {LauncherLaunchCoordinator.ReadyMessage}",
                     _launchAction.Value,
                     LauncherStatusSeverity.Warning
                 );

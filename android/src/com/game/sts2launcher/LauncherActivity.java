@@ -28,7 +28,7 @@ public class LauncherActivity extends Activity {
 	private static final String LAST_STARTUP_TIMELINE_FILE = "last_startup_timeline.txt";
 	private static AndroidPreparedGameFiles preparedGameFiles;
 	// Serialize cache promotion even if a routing activity is recreated during preparation.
-	private static final Executor PREPARATION_WORKER = Executors.newSingleThreadExecutor(action -> {
+	static final Executor PREPARATION_WORKER = Executors.newSingleThreadExecutor(action -> {
 		Thread thread = new Thread(action, "STS2-startup-preparation");
 		thread.setDaemon(true);
 		return thread;

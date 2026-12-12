@@ -11,11 +11,6 @@ internal sealed partial class LauncherSessionCoordinator
         {
             case LauncherModel.FastPathOutcome.ReadyToLaunch:
                 _view.ShowSavedSteamLogin();
-                if (_downloads.TryStartAutomaticRepair()
-                    || _downloads.TryShowDownloadRecovery())
-                {
-                    break;
-                }
                 _launch.ShowReadyToLaunch(
                     "Ready to play",
                     LaunchUpdateAction.Visible,

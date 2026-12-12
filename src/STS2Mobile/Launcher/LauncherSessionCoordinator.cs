@@ -38,17 +38,8 @@ internal sealed partial class LauncherSessionCoordinator
         _isUpdateCheckRunning = isUpdateCheckRunning;
     }
 
-    internal bool StartSessionFlow()
-    {
-        var result = _model.StartSession();
-        if (_downloads.TryStartAutomaticRepair()
-            || (result.ReadyToLaunch && _downloads.TryShowDownloadRecovery()))
-        {
-            return false;
-        }
-        HandleSessionFlow(result);
-        return result.ReadyToLaunch;
-    }
+    internal Task<bool> StartSessionFlowAsync()
+        => HandleSessionFlowAsync(_model.StartSession());
 
     internal async Task<bool?> RetryPressedAsync()
     {
@@ -59,26 +50,26 @@ internal sealed partial class LauncherSessionCoordinator
         var result = await _model.RetryAsync();
         if (!result.HasValue)
             return null;
-        if (_downloads.TryStartAutomaticRepair()
-            || (result.Value.ReadyToLaunch && _downloads.TryShowDownloadRecovery()))
-        {
-            return false;
-        }
-        HandleSessionFlow(result.Value);
-        return result.Value.ReadyToLaunch;
+        return await HandleSessionFlowAsync(result.Value);
     }
 
-    private void HandleSessionFlow(LauncherModel.FastPathResult result)
+    private async Task<bool> HandleSessionFlowAsync(LauncherModel.FastPathOutcome outcome)
     {
-        if (
-            !result.ReadyToLaunch
-            && TryStartImmediateLocalLoginHandoff()
-        )
-            return;
+        var route = await _downloads.InspectSelectedAsync();
+        if (!route.HasValue) return false;
+        if (route == LauncherInstallRoute.Repair)
+        {
+            _downloads.HandleRecovery(route.Value);
+            return false;
+        }
 
-        HandleFastPath(result.Outcome);
-        if (!result.ReadyToLaunch)
-            StartLocalLoginHandoff();
+        if (outcome == LauncherModel.FastPathOutcome.ReadyToLaunch && route != LauncherInstallRoute.Ready)
+            outcome = LauncherModel.FastPathOutcome.AutoConnect;
+        var ready = outcome == LauncherModel.FastPathOutcome.ReadyToLaunch;
+        if (!ready && TryStartImmediateLocalLoginHandoff()) return false;
+        HandleFastPath(outcome);
+        if (!ready) StartLocalLoginHandoff();
+        return ready;
     }
 
     private void StartObservedLauncherTask(

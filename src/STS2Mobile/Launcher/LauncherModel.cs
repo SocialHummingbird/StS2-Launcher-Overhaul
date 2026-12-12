@@ -17,31 +17,6 @@ internal partial class LauncherModel : IDisposable
         ReadyToLaunch,
     }
 
-    internal readonly struct FastPathResult
-    {
-        private FastPathResult(
-            FastPathOutcome outcome,
-            LauncherLaunchReadiness readiness
-        )
-        {
-            Outcome = outcome;
-            Readiness = readiness;
-        }
-
-        internal FastPathOutcome Outcome { get; }
-        internal LauncherLaunchReadiness Readiness { get; }
-        internal bool ReadyToLaunch => Outcome == FastPathOutcome.ReadyToLaunch;
-
-        internal static FastPathResult Ready(LauncherLaunchReadiness readiness)
-            => new(FastPathOutcome.ReadyToLaunch, readiness);
-
-        internal static FastPathResult AutoConnect()
-            => new(FastPathOutcome.AutoConnect, readiness: null);
-
-        internal static FastPathResult ShowLogin()
-            => new(FastPathOutcome.ShowLogin, readiness: null);
-    }
-
     private volatile bool _connectionResolved;
     private readonly string _dataDir;
     private readonly SteamCredentialStore _credentialStore;
@@ -80,7 +55,7 @@ internal partial class LauncherModel : IDisposable
         _steamSession = new LauncherSteamSession(dataDir, _credentialStore);
     }
 
-    internal async Task<FastPathResult?> RetryAsync()
+    internal async Task<FastPathOutcome?> RetryAsync()
     {
         Task drain;
         int generation;

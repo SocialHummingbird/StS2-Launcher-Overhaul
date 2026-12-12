@@ -1,5 +1,9 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using STS2Mobile.Steam;
 using STS2Mobile.Launcher;
 
 namespace STS2Mobile.GameIdentityTests;
@@ -48,7 +52,7 @@ internal static partial class Program
     }
 
     private static bool Signal(LauncherModel model, LauncherLaunchReadiness ready, bool safe)
-        => model.TrySignalInProcessLaunch(ready, null, safe, "manual", "attempt", LauncherLaunchAttemptTiming.NotMeasured);
+        => model.TrySignalInProcessLaunch(ready, LauncherModLaunchReadiness.Vanilla("test"), safe, "manual", "attempt", LauncherLaunchAttemptTiming.NotMeasured);
 
     private static void MountedGameRejectsUnverifiedIdentity()
     {
@@ -64,6 +68,47 @@ internal static partial class Program
             using var model = new LauncherModel(fixture.DataDir, previous);
             True(!Signal(model, ready, false), "An unknown or mismatched mount must restart");
         }
+    }
+
+    private static void RestoredSaveBoundaryReadsOnce()
+    {
+        foreach (var safe in new[] { true, false })
+        {
+            using var fixture = GameInstallFixture.Create();
+            var remote = new DelayedSaveRemote();
+            var service = new SaveSyncService(new AndroidLocalSaveStore(fixture.DataDir), remote);
+            var reads = 0;
+            var boundary = LauncherStartupFlow.RunPreloadSaveBoundaryAsync(
+                () => LauncherStartupFlow.SynchronizeSavesBeforeLoadAsync(service, safe), () => reads++);
+            if (!safe)
+            {
+                True(remote.Started.Task.Wait(TimeSpan.FromSeconds(10)), "Reconciliation must start");
+                Equal(0, reads, "Game saves must not be read while the transport is active");
+            }
+            remote.Finish.SetResult(Array.Empty<SteamCloudTransport.RemoteFile>());
+            boundary.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+            Equal(safe ? 0 : 1, remote.Calls, "Safe Start must stay local and normal startup must reconcile once");
+            Equal(1, reads, "The settings must be loaded exactly once");
+            if (safe) True(!service.AutomaticPushAllowed, "Safe Start must pause automatic upload");
+        }
+    }
+
+    private sealed class DelayedSaveRemote : ISaveRemote
+    {
+        internal int Calls;
+        internal readonly TaskCompletionSource<bool> Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource<IReadOnlyList<SteamCloudTransport.RemoteFile>> Finish = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<IReadOnlyList<SteamCloudTransport.RemoteFile>> EnumerateAsync(CancellationToken token)
+        {
+            Calls++;
+            Started.TrySetResult(true);
+            return Finish.Task.WaitAsync(token);
+        }
+        public Task<byte[]> DownloadBytesAsync(SteamCloudTransport.RemoteFile file, CancellationToken token) => throw Unexpected();
+        public Task<int> UploadBatchAsync(IReadOnlyList<SteamCloudTransport.UploadFile> files, CancellationToken token) => throw Unexpected();
+        public Task DeleteAsync(string path, CancellationToken token) => throw Unexpected();
+        private Exception Unexpected() { Calls++; return new InvalidOperationException("Unexpected save transfer"); }
+        public void Dispose() { }
     }
 
     private static void RestoredLaunchAvoidsAutomaticSync()

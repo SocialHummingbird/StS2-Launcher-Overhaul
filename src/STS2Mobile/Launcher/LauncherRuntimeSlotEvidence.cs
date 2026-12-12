@@ -92,6 +92,7 @@ internal static partial class LauncherRuntimeSlotEvidence
         internal bool Present => _marker.Present;
         internal string GameIdentityId => _marker.ReadString(GameIdentityIdProperty);
         internal string Branch => _marker.ReadString(BranchProperty);
+        internal string ActiveAssemblySha256 => _marker.ReadString("activeAndroidAssemblySha256");
         internal string RuntimePackId => _marker.ReadString("runtimePackId");
         internal string InstallGeneration => _marker.ReadString("installGeneration");
         internal string PckSha256 => _marker.ReadString(PckSha256Property);

@@ -74,14 +74,17 @@ internal static class AndroidGodotAppBridge
         string branch,
         string gameIdentityId,
         string runtimePackId
-    ) => AndroidBridgeDispatcher.Run(
-        () => (string)(GetInstanceOnCurrentThread()?.Call(
-            "prepareRuntimePackForLaunch",
-            branch,
-            gameIdentityId,
-            runtimePackId
-        ) ?? "Android Godot bridge is unavailable for active assembly-cache preparation.")
-    );
+    ) => AndroidBridgeDispatcher.RunFileWork(
+        () => (string)(GetInstanceOnCurrentThread()
+            ?? throw new InvalidOperationException("Android runtime preparation bridge is unavailable."))
+            .Call("startRuntimePackPreparation", branch, gameIdentityId, runtimePackId),
+        PollFileWork);
+
+    internal static string FileSha256Base64(string path) => AndroidBridgeDispatcher.RunFileWork(
+        () => (string)GetGodotAppWrapper().Call("startFileSha256", path), PollFileWork);
+
+    private static string PollFileWork(string id)
+        => (string)GetGodotAppWrapper().Call("pollLauncherFileWork", id);
 
     internal static bool ShareTextFile(string path)
         => AndroidBridgeDispatcher.Run(

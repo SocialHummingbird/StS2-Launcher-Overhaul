@@ -68,15 +68,11 @@ internal sealed partial class GameRuntimeSlot
                 return ActiveAndroidAssemblyMatchesPreparedRuntime
                     ? "prepared runtime pack is active"
                     : "runtime pack available; Android cache will be prepared at launch";
-            if (!SourceAssemblyExists)
-                return RuntimePackManifestExists
-                    ? $"runtime pack not usable: {RuntimePackUsabilityStatus}"
-                    : "missing selected-branch source assembly";
-            if (SourceAssemblyExists)
-                return RuntimePackManifestExists
-                    ? $"runtime pack not usable: {RuntimePackUsabilityStatus}"
-                    : "selected branch source assembly is present, but a usable runtime pack is required";
-            return "runtime pack required";
+            if (RuntimePackManifestExists)
+                return $"runtime pack not usable: {RuntimePackUsabilityStatus}";
+            return SourceAssemblyExists
+                ? "selected branch source assembly is present, but a usable runtime pack is required"
+                : "missing selected-branch source assembly";
         }
     }
 
@@ -93,25 +89,7 @@ internal sealed partial class GameRuntimeSlot
     }
 
     private string RuntimeReadinessProblem()
-    {
-        if (GameIdentity == null)
-            return PreparationFailedMessage();
-
-        if (!HasUsableHash(PckSha256))
-            return "Download the selected branch to continue.";
-
-        if (!SourceAssemblyExists)
-            return PreparationFailedMessage();
-
-        if (!RuntimePackUsable)
-            return PreparationFailedMessage();
-
-        if (!ActiveAndroidAssemblyExists && !RuntimePackUsable)
-            return PreparationFailedMessage();
-
-        return PreparationFailedMessage();
-    }
-
-    private static string PreparationFailedMessage()
-        => "Game preparation failed for the selected branch. Repair selected branch, then try again. If it happens again, create a new support report.";
+        => GameIdentity != null && !HasUsableHash(PckSha256)
+            ? "Download the selected branch to continue."
+            : "Game preparation failed for the selected branch. Repair selected branch, then try again. If it happens again, create a new support report.";
 }

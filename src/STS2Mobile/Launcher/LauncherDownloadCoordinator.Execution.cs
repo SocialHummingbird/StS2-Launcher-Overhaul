@@ -7,120 +7,78 @@ namespace STS2Mobile.Launcher;
 
 internal sealed partial class LauncherDownloadCoordinator
 {
-    internal bool TryStartAutomaticRepair(Action afterSuccess = null)
-        => TryStartAutomaticRepair(
-            LauncherPreferences.ReadGameBranch(),
-            afterSuccess
-        );
-
-    internal bool TryStartAutomaticRepair(
-        string branch,
-        Action afterSuccess = null
-    )
+    internal async Task<LauncherInstallRoute?> InspectSelectedAsync()
     {
-        var started = false;
-        RouteInstalledVersionReadiness(
-            LocalPckRepairOperation.ClassifyForLauncherRouting(
-                _model.DataDir,
-                branch
-            ),
-            ready: () => { },
-            automaticRepair: () =>
-            {
-                started = true;
+        var branch = LauncherPreferences.ReadGameBranch();
+        var overlay = _view.LockPreparationInteraction();
+        try
+        {
+            LauncherInstallRoute? current = null;
+            LauncherInstallRoute route = default;
+            var publish = _model.BindCurrentDownloadCallback(() => current = route);
+            route = await Task.Run(() => LauncherGameFiles.InspectInstall(_model.DataDir, branch));
+            if (LauncherPreferences.ReadGameBranch() == branch && !_model.SelectedVersionOperationIsRunning)
+                publish();
+            return current;
+        }
+        catch (Exception ex)
+        {
+            PatchHelper.Log($"[Launcher] Installed game inspection failed: {ex}");
+            _view.SetStatus("Game files could not be checked. Try again.", LauncherStatusSeverity.Error);
+            _view.ShowRetry();
+            return null;
+        }
+        finally
+        {
+            overlay.Release();
+        }
+    }
+
+    internal bool HandleRecovery(LauncherInstallRoute route, Action afterRepair = null)
+    {
+        switch (route)
+        {
+            case LauncherInstallRoute.Repair:
                 DownloadViewUpdate.AutomaticRepairStarted().Apply(_view, _launch);
-                if (_automaticRepairContinuation != null
-                    && _model.SelectedVersionOperationIsRunning)
-                {
-                    if (afterSuccess != null)
-                        _automaticRepairContinuation = afterSuccess;
-                    return;
-                }
-
-                _automaticRepairContinuation = afterSuccess ?? (() => { });
-                _ = RunSelectedVersionOperationAsync(
-                    SteamGameBranch.Normalize(branch),
-                    automaticRepairOnly: true
-                );
-            },
-            redownloadRequired: () => { }
-        );
-        return started;
-    }
-
-    internal bool TryShowDownloadRecovery()
-        => TryShowDownloadRecovery(LauncherPreferences.ReadGameBranch());
-
-    internal bool TryShowDownloadRecovery(string branch)
-    {
-        if (LauncherPendingDownload.Inspect(_model.DataDir, branch).CanResume)
-        {
-            _view.HideActions();
-            _view.SetStatus(
-                "The selected version has an unfinished download. Resume to keep downloaded progress.",
-                LauncherStatusSeverity.Information
-            );
-            ShowDownloadReadyAction();
-            return true;
-        }
-
-        if (!LauncherGameFiles.HasBranchMetadataProblem(_model.DataDir, branch))
-            return false;
-
-        _view.HideActions();
-        _view.SetStatus(
-            RedownloadRequiredStatus,
-            LauncherStatusSeverity.Warning
-        );
-        ShowRedownloadSelectedVersionAction();
-        return true;
-    }
-
-    internal static void RouteInstalledVersionReadiness(
-        InstalledGameVersionReadiness readiness,
-        Action ready,
-        Action automaticRepair,
-        Action redownloadRequired
-    )
-    {
-        if (ready == null)
-            throw new ArgumentNullException(nameof(ready));
-        if (automaticRepair == null)
-            throw new ArgumentNullException(nameof(automaticRepair));
-        if (redownloadRequired == null)
-            throw new ArgumentNullException(nameof(redownloadRequired));
-
-        switch (readiness)
-        {
-            case InstalledGameVersionReadiness.Ready:
-                ready();
-                return;
-            case InstalledGameVersionReadiness.AutomaticRepair:
-                automaticRepair();
-                return;
-            case InstalledGameVersionReadiness.RedownloadRequired:
-                redownloadRequired();
-                return;
+                _automaticRepairContinuation = afterRepair;
+                _ = RunSelectedVersionOperationAsync(LauncherPreferences.ReadGameBranch(), route);
+                return true;
+            case LauncherInstallRoute.Resume:
+                _view.HideActions();
+                _view.SetStatus("The selected version has an unfinished download. Resume to keep downloaded progress.", LauncherStatusSeverity.Information);
+                DownloadViewUpdate.Ready(ResumeDownloadButtonText).Apply(_view, _launch);
+                return true;
+            case LauncherInstallRoute.Redownload:
+                _view.HideActions();
+                _view.SetStatus(RedownloadRequiredStatus, LauncherStatusSeverity.Warning);
+                ShowRedownloadSelectedVersionAction();
+                return true;
             default:
-                throw new ArgumentOutOfRangeException(
-                    nameof(readiness),
-                    readiness,
-                    "Unknown installed-version readiness."
-                );
+                return false;
         }
     }
 
-    private async Task DownloadAsync()
-        => await RunSelectedVersionOperationAsync(
-            LauncherPreferences.ReadGameBranch(),
-            automaticRepairOnly: false
-        );
+    internal async Task ShowSelectedVersionAsync()
+    {
+        var route = await InspectSelectedAsync();
+        if (!route.HasValue || HandleRecovery(route.Value)) return;
+        if (route == LauncherInstallRoute.Ready)
+        {
+            _launch.ShowReadyToLaunch(LauncherLaunchCoordinator.ReadyMessage, LaunchUpdateAction.Visible, LauncherStatusSeverity.Ready);
+            return;
+        }
+
+        _view.SetStatus("Download the selected branch to continue.", LauncherStatusSeverity.Warning);
+        _view.HideActions();
+        DownloadViewUpdate.Ready(DownloadGameFilesButtonText).Apply(_view, _launch);
+    }
 
     private async Task RunSelectedVersionOperationAsync(
         string branch,
-        bool automaticRepairOnly
+        LauncherInstallRoute route
     )
     {
+        var automaticRepairOnly = route == LauncherInstallRoute.Repair;
         try
         {
             LauncherLaunchMarkers.RecordPhase(
@@ -134,17 +92,11 @@ internal sealed partial class LauncherDownloadCoordinator
                     ? "automatic PCK repair requested"
                     : "game download requested"
             );
-            if (automaticRepairOnly)
-            {
-                await _model.StartAutomaticRepairAsync(branch);
-            }
-            else
-            {
+            if (!automaticRepairOnly)
                 _view.ShowDownloadProgress("Connecting to Steam...");
-                var operation = _model.StartDownloadAsync(branch);
-                _view.SetDownloadPauseAvailable(_model.CanPauseDownload);
-                await operation;
-            }
+            var operation = _model.StartDownloadAsync(branch, route);
+            _view.SetDownloadPauseAvailable(_model.CanPauseDownload);
+            await operation;
         }
         catch (Exception ex)
         {
@@ -193,10 +145,9 @@ internal sealed partial class LauncherDownloadCoordinator
         }
     }
 
-    internal void CompleteDownload(BranchInstallCompletion completion)
+    internal void CompleteDownload(LauncherDownloadResult result)
     {
-        if (completion == null)
-            throw new ArgumentNullException(nameof(completion));
+        var (completion, readiness) = result;
         var automaticRepairContinuation = _automaticRepairContinuation;
         _automaticRepairContinuation = null;
         var branch = completion.Branch;
@@ -204,26 +155,7 @@ internal sealed partial class LauncherDownloadCoordinator
             "game download completed",
             $"branch={branch}; gameIdentity={completion.GameIdentity.Id}; transaction={completion.TransactionId:D}"
         );
-        LauncherLaunchReadinessCache.Clear("game download completed");
         _refreshGameBranchOptions();
-        LauncherLaunchReadiness readiness;
-        try
-        {
-            readiness = _launch.RefreshSelectedRuntimeSlotEvidence(completion);
-        }
-        catch (Exception ex)
-        {
-            var problem = RuntimeValidationFailureMessage(branch);
-            var diagnostic = RuntimeValidationFailureDiagnostic(branch, ex);
-            LauncherLaunchMarkers.RecordPhase("game download runtime validation failed", diagnostic);
-            PatchHelper.Log($"[Launcher] {diagnostic}");
-            DownloadViewUpdate.Completed(
-                filesReady: false,
-                problem,
-                STS2Mobile.Steam.SteamGameBranch.DisplayName(branch)
-            ).Apply(_view, _launch);
-            return;
-        }
         var readinessProblem = readiness.Ready
             ? readiness.ReadinessProblem
             : "Download finished, but game preparation failed. Redownload the selected version. If it happens again, create a new support report.";
@@ -239,18 +171,6 @@ internal sealed partial class LauncherDownloadCoordinator
             _view.AppendLog(integritySummary);
         if (readiness.Ready)
             automaticRepairContinuation?.Invoke();
-    }
-
-    private static string RuntimeValidationFailureMessage(string branch)
-        => $"Download finished for {STS2Mobile.Steam.SteamGameBranch.DisplayName(branch)}, but game preparation failed. Redownload the selected version. If it happens again, create a new support report.";
-
-    private static string RuntimeValidationFailureDiagnostic(string branch, Exception exception)
-    {
-        var exceptionName = exception?.GetType().Name ?? "Exception";
-        var message = string.IsNullOrWhiteSpace(exception?.Message)
-            ? "No exception message was provided."
-            : exception.Message.Replace('\r', ' ').Replace('\n', ' ').Trim();
-        return $"Selected branch download completed ({STS2Mobile.Steam.SteamGameBranch.DisplayName(branch)}), but runtime validation failed ({exceptionName}: {message})";
     }
 
     internal void FailDownload(LauncherBranchOperationFailure failure)
