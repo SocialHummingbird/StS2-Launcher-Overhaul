@@ -71,21 +71,17 @@ public final class LauncherAppReleaseTest {
         assertEquals(430000, result.versionCode);
     }
     @Test public void comparesBuildNumbersInsteadOfReleaseLabels() throws Exception {
-        assertNotNull(parse(release(new JSONArray().put(asset("arm64-v8a"))), 99000));
-        assertNull(parse(release(new JSONArray().put(asset("arm64-v8a"))), 431000));
-        assertNull(parse(release(new JSONArray().put(asset("arm64-v8a"))), 430000));
-        JSONObject misleadingTag = release(new JSONArray().put(asset("arm64-v8a"))).put("tag_name", "v99.0.0");
-        assertNull(parse(misleadingTag, 431000));
-    }
-    @Test public void sameReleaseLabelDoesNotOfferAnOlderInstalledDevelopmentBuild() throws Exception {
-        // Published stable 438015 is older than the Fold's 0.2.438-* builds.
-        JSONObject json = release(new JSONArray().put(asset("arm64-v8a", "0.2.438")), 438015, "0.2.438");
-        for (long installed : new long[]{438015, 438025, 438026, 438027}) assertNull(parse(json, installed));
-    }
-    @Test public void genuineNewerBuildIsOfferedEvenWithTheSameDisplayVersion() throws Exception {
-        JSONObject json = release(new JSONArray().put(asset("arm64-v8a", "0.2.438")), 438028, "0.2.438");
-        assertEquals(438028, parse(json, 438027).versionCode);
-        assertEquals("0.2.438", parse(json, 438027).version);
+        JSONObject stable = release(new JSONArray().put(asset("arm64-v8a", "0.2.438")), 438015, "0.2.438");
+        assertNotNull(parse(stable, 99000));
+        assertNull(parse(stable, 438015));
+        // A newer development build can have the same display version as the stable APK.
+        assertNull(parse(stable, 438027));
+        assertNull(parse(stable.put("tag_name", "v99.0.0"), 438027));
+
+        JSONObject newer = release(new JSONArray().put(asset("arm64-v8a", "0.2.438")), 438028, "0.2.438");
+        LauncherAppRelease update = parse(newer, 438027);
+        assertEquals(438028, update.versionCode);
+        assertEquals("0.2.438", update.version);
     }
     @Test public void supportsLongAndroidBuildNumbers() throws Exception {
         JSONObject json = release(new JSONArray().put(asset("arm64-v8a")), 5_000_000_000L, "0.2.430");

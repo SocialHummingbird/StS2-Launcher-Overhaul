@@ -1,6 +1,8 @@
 package com.game.sts2launcher;
 
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +14,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public final class AndroidPreparedGameFilesTest {
+	@Rule public final TemporaryFolder directory = new TemporaryFolder();
+
 	@Test
 	public void preparedFilesReuseVerifiedHashesAndPckInspection() throws Exception {
 		File game = fixture();
@@ -57,10 +61,10 @@ public final class AndroidPreparedGameFilesTest {
 		assertFalse(files.pckPreparation().isValid());
 	}
 
-	private static File fixture() throws Exception {
-		File game = Files.createTempDirectory("sts2-prepared-").toFile();
-		File pck = ManagedPckPreparationValidatorTest.writePck(ManagedPckPreparationValidatorTest.arm64Entries());
-		Files.copy(pck.toPath(), new File(game, "SlayTheSpire2.pck").toPath());
+	private File fixture() throws Exception {
+		File game = directory.getRoot();
+		Files.write(new File(game, "SlayTheSpire2.pck").toPath(),
+			ManagedPckPreparationValidatorTest.pckBytes(ManagedPckPreparationValidatorTest.arm64Entries()));
 		File source = new File(game, "data_android/sts2.dll");
 		Files.createDirectories(source.toPath().getParent());
 		Files.write(source.toPath(), "abc".getBytes(StandardCharsets.UTF_8));

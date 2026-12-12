@@ -1,10 +1,13 @@
 package com.game.sts2launcher;
 
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.nio.ByteBuffer;
@@ -16,6 +19,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class ManagedPckPreparationValidatorTest {
+	@Rule public final TemporaryFolder directory = new TemporaryFolder();
+
 	private static final String FMOD_PROJECT_SETTING =
 		"FmodManager=\"*res://addons/fmod/FmodManager.gd\"";
 	private static final String DISABLED_FMOD_PROJECT_SETTING =
@@ -34,74 +39,40 @@ public final class ManagedPckPreparationValidatorTest {
 	};
 
 	@Test
-	public void validArm64PreparationIsAccepted() throws Exception {
-		File pck = writePck(arm64Entries());
-
-		ManagedPckPreparationValidator.Result result =
-			ManagedPckPreparationValidator.inspect(pck, false);
-
-		assertTrue(result.problem(), result.isValid());
+	public void checksPreparationForTheSelectedArchitecture() throws Exception {
+		ManagedPckPreparationValidator.Result arm64 = inspect(arm64Entries(), false);
+		assertTrue(arm64.problem(), arm64.isValid());
+		ManagedPckPreparationValidator.Result x86 = inspect(x86Entries(), true);
+		assertTrue(x86.problem(), x86.isValid());
+		assertFalse(inspect(x86Entries(), false).isValid());
 	}
 
 	@Test
-	public void staleArm64PreparationWithDisabledFmodManagerIsRejected()
-		throws Exception {
+	public void staleArm64PreparationWithDisabledFmodManagerIsRejected() throws Exception {
 		Map<String, byte[]> textStateEntries = arm64Entries();
 		textStateEntries.put("project.godot", bytes(DISABLED_FMOD_PROJECT_SETTING));
-		File textStatePck = writePck(textStateEntries);
-
-		ManagedPckPreparationValidator.Result textStateResult =
-			ManagedPckPreparationValidator.inspect(textStatePck, false);
-
-		assertFalse(textStateResult.isValid());
-		assertTrue(
-			textStateResult.problem(),
-			textStateResult.problem().contains("project.godot")
-		);
+		ManagedPckPreparationValidator.Result textState = inspect(textStateEntries, false);
+		assertFalse(textState.isValid());
+		assertTrue(textState.problem(), textState.problem().contains("project.godot"));
 
 		Map<String, byte[]> binaryStateEntries = arm64Entries();
-		binaryStateEntries.put(
-			"project.binary",
-			bytes(DISABLED_FMOD_BINARY_AUTOLOAD)
-		);
-		File binaryStatePck = writePck(binaryStateEntries);
-
-		ManagedPckPreparationValidator.Result binaryStateResult =
-			ManagedPckPreparationValidator.inspect(binaryStatePck, false);
-
-		assertFalse(binaryStateResult.isValid());
-		assertTrue(
-			binaryStateResult.problem(),
-			binaryStateResult.problem().contains("project.binary")
-		);
-		assertTrue(
-			binaryStateResult.problem(),
-			binaryStateResult.problem().contains("FmodManager")
-		);
-	}
-
-	@Test
-	public void validX86PreparationIsAccepted() throws Exception {
-		File pck = writePck(x86Entries());
-
-		ManagedPckPreparationValidator.Result result =
-			ManagedPckPreparationValidator.inspect(pck, true);
-
-		assertTrue(result.problem(), result.isValid());
+		binaryStateEntries.put("project.binary", bytes(DISABLED_FMOD_BINARY_AUTOLOAD));
+		ManagedPckPreparationValidator.Result binaryState = inspect(binaryStateEntries, false);
+		assertFalse(binaryState.isValid());
+		assertTrue(binaryState.problem(), binaryState.problem().contains("project.binary"));
+		assertTrue(binaryState.problem(), binaryState.problem().contains("FmodManager"));
 	}
 
 	@Test
 	public void recognizedPresentProjectGodotIsAccepted() throws Exception {
 		Map<String, byte[]> arm64 = arm64Entries();
 		arm64.put("project.godot", bytes(FMOD_PROJECT_SETTING));
-		ManagedPckPreparationValidator.Result arm64Result =
-			ManagedPckPreparationValidator.inspect(writePck(arm64), false);
+		ManagedPckPreparationValidator.Result arm64Result = inspect(arm64, false);
 		assertTrue(arm64Result.problem(), arm64Result.isValid());
 
 		Map<String, byte[]> x86 = x86Entries();
 		x86.put("project.godot", bytes(DISABLED_FMOD_PROJECT_SETTING));
-		ManagedPckPreparationValidator.Result x86Result =
-			ManagedPckPreparationValidator.inspect(writePck(x86), true);
+		ManagedPckPreparationValidator.Result x86Result = inspect(x86, true);
 		assertTrue(x86Result.problem(), x86Result.isValid());
 	}
 
@@ -114,11 +85,7 @@ public final class ManagedPckPreparationValidatorTest {
 		}) {
 			Map<String, byte[]> entries = arm64Entries();
 			entries.remove(required);
-			File pck = writePck(entries);
-
-			ManagedPckPreparationValidator.Result result =
-				ManagedPckPreparationValidator.inspect(pck, false);
-
+			ManagedPckPreparationValidator.Result result = inspect(entries, false);
 			assertFalse(result.isValid());
 			assertTrue(result.problem(), result.problem().contains(required));
 		}
@@ -131,11 +98,7 @@ public final class ManagedPckPreparationValidatorTest {
 			"project.godot",
 			bytes("FmodManager=\"*res://addons/fmod/unknown.gd\"")
 		);
-		File pck = writePck(entries);
-
-		ManagedPckPreparationValidator.Result result =
-			ManagedPckPreparationValidator.inspect(pck, false);
-
+		ManagedPckPreparationValidator.Result result = inspect(entries, false);
 		assertFalse(result.isValid());
 		assertTrue(
 			result.problem(),
@@ -143,30 +106,16 @@ public final class ManagedPckPreparationValidatorTest {
 		);
 	}
 
-	@Test
-	public void validationNeverMutatesThePck() throws Exception {
-		File validPck = writePck(arm64Entries());
-		File stalePck = writePck(x86Entries());
-		byte[] validBefore = Files.readAllBytes(validPck.toPath());
-		byte[] staleBefore = Files.readAllBytes(stalePck.toPath());
-		FileTime validModifiedBefore = Files.getLastModifiedTime(validPck.toPath());
-		FileTime staleModifiedBefore = Files.getLastModifiedTime(stalePck.toPath());
+	private ManagedPckPreparationValidator.Result inspect(Map<String, byte[]> entries, boolean x86) throws Exception {
+		File pck = directory.newFile();
+		byte[] original = pckBytes(entries);
+		Files.write(pck.toPath(), original);
+		FileTime modified = Files.getLastModifiedTime(pck.toPath());
 
-		assertTrue(
-			ManagedPckPreparationValidator.inspect(validPck, false).isValid()
-		);
-		assertFalse(
-			ManagedPckPreparationValidator.inspect(stalePck, false).isValid()
-		);
-
-		assertArrayEquals(validBefore, Files.readAllBytes(validPck.toPath()));
-		assertArrayEquals(staleBefore, Files.readAllBytes(stalePck.toPath()));
-		assertTrue(
-			validModifiedBefore.equals(Files.getLastModifiedTime(validPck.toPath()))
-		);
-		assertTrue(
-			staleModifiedBefore.equals(Files.getLastModifiedTime(stalePck.toPath()))
-		);
+		ManagedPckPreparationValidator.Result result = ManagedPckPreparationValidator.inspect(pck, x86);
+		assertArrayEquals(original, Files.readAllBytes(pck.toPath()));
+		assertEquals(modified, Files.getLastModifiedTime(pck.toPath()));
+		return result;
 	}
 
 	static Map<String, byte[]> arm64Entries() {
@@ -189,7 +138,7 @@ public final class ManagedPckPreparationValidatorTest {
 		return entries;
 	}
 
-	static File writePck(Map<String, byte[]> entries) throws Exception {
+	static byte[] pckBytes(Map<String, byte[]> entries) {
 		int directoryBytes = 4;
 		for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
 			directoryBytes += 4
@@ -231,11 +180,7 @@ public final class ManagedPckPreparationValidatorTest {
 		for (byte[] content : entries.values()) {
 			pck.put(content);
 		}
-
-		File file = Files.createTempFile("sts2-managed-pck-", ".pck").toFile();
-		Files.write(file.toPath(), pck.array());
-		file.deleteOnExit();
-		return file;
+		return pck.array();
 	}
 
 	private static byte[] bytes(String value) {

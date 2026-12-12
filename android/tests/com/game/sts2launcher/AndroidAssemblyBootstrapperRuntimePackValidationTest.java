@@ -2,7 +2,9 @@ package com.game.sts2launcher;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -25,82 +27,54 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertTrue;
 
 public final class AndroidAssemblyBootstrapperRuntimePackValidationTest {
-	@Test
-	public void exactManagedSchemaPackIsAcceptedAndReadyStateMismatchIsRejected()
-		throws Exception {
-		try (Fixture fixture = Fixture.create()) {
-			assertTrue(
-				"The native bootstrap validator must accept an exact ready N+1 pack.",
-				fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null)
-			);
+	@Rule public final TemporaryFolder directory = TemporaryFolder.builder().assureDeletion().build();
 
-			fixture.writeReadyState(
-				fixture.installGeneration,
-				zeros(),
-				fixture.sourceAssemblySha256
-			);
-			assertFalse(
-				"A syntactically ready state from another generation must fail closed.",
-				fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null)
-			);
-		}
+	@Test
+	public void validationRequiresMatchingReadyStateAndLeavesTheArchiveIntact() throws Exception {
+		Fixture fixture = new Fixture(directory.getRoot());
+		File pck = new File(fixture.gameDirectory, "SlayTheSpire2.pck");
+		byte[] before = Files.readAllBytes(pck.toPath());
+		assertTrue(fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null));
+		assertArrayEquals(before, Files.readAllBytes(pck.toPath()));
+
+		fixture.writeReadyState(fixture.installGeneration, zeros(), fixture.sourceAssemblySha256);
+		assertFalse("A mismatched ready archive digest must fail closed.",
+			fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null));
+		assertArrayEquals(before, Files.readAllBytes(pck.toPath()));
 	}
 
 	@Test
-	public void mixedGenerationAndCorruptRuntimePacksFailClosed()
-		throws Exception {
-		try (Fixture fixture = Fixture.create()) {
-			JSONObject report = new JSONObject(
-				readText(fixture.validationReport)
-			);
-			report.put("sourceAssemblySha256", zeros());
-			writeText(fixture.validationReport, report.toString(2));
-			assertFalse(
-				"A mixed-generation report and compatibility manifest must be rejected.",
-				fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null)
-			);
+	public void mixedGenerationAndCorruptRuntimePacksFailClosed() throws Exception {
+		Fixture fixture = new Fixture(directory.getRoot());
+		JSONObject report = new JSONObject(readText(fixture.validationReport));
+		report.put("sourceAssemblySha256", zeros());
+		writeText(fixture.validationReport, report.toString(2));
+		assertFalse(
+			"A mixed-generation report and compatibility manifest must be rejected.",
+			fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null)
+		);
 
-			writeText(fixture.validationReport, "{\"schemaVersion\":3");
-			assertFalse(
-				"A truncated validation report must be rejected.",
-				fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null)
-			);
-		}
+		writeText(fixture.validationReport, "{\"schemaVersion\":3");
+		assertFalse(
+			"A truncated validation report must be rejected.",
+			fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null)
+		);
 	}
 
 	@Test
 	public void validationRejectsArchiveTouchedAfterLaunchSnapshotEvenIfContentStillMatches() throws Exception {
-		try (Fixture fixture = Fixture.create()) {
-			File pck = new File(fixture.gameDirectory, "SlayTheSpire2.pck");
-			AndroidPreparedGameFiles files = AndroidPreparedGameFiles.prepare(fixture.gameDirectory, fixture.branch, false);
-			assertEquals(fixture.pckSha256, files.sha256(pck));
-			assertTrue(fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, files));
-			Files.setLastModifiedTime(pck.toPath(), java.nio.file.attribute.FileTime.fromMillis(pck.lastModified() + 2000));
-			assertEquals("", files.sha256(pck));
-			assertFalse("A changed archive must invalidate the routing snapshot",
-				fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, files));
-		}
+		Fixture fixture = new Fixture(directory.getRoot());
+		File pck = new File(fixture.gameDirectory, "SlayTheSpire2.pck");
+		AndroidPreparedGameFiles files = AndroidPreparedGameFiles.prepare(fixture.gameDirectory, fixture.branch, false);
+		assertEquals(fixture.pckSha256, files.sha256(pck));
+		assertTrue(fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, files));
+		Files.setLastModifiedTime(pck.toPath(), java.nio.file.attribute.FileTime.fromMillis(pck.lastModified() + 2000));
+		assertEquals("", files.sha256(pck));
+		assertFalse("A changed archive must invalidate the routing snapshot",
+			fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, files));
 	}
 
-	@Test
-	public void runtimePackValidationIsReadOnlyForSelectedPck()
-		throws Exception {
-		try (Fixture fixture = Fixture.create()) {
-			File pck = new File(fixture.gameDirectory, "SlayTheSpire2.pck");
-			byte[] before = Files.readAllBytes(pck.toPath());
-
-			assertTrue(
-				fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null)
-			);
-			assertArrayEquals(
-				"Native runtime-pack validation must not mutate the selected PCK.",
-				before,
-				Files.readAllBytes(pck.toPath())
-			);
-		}
-	}
-
-	private static final class Fixture implements AutoCloseable {
+	private static final class Fixture {
 		final File root;
 		final String branch = "public-beta";
 		final File gameDirectory;
@@ -112,7 +86,7 @@ public final class AndroidAssemblyBootstrapperRuntimePackValidationTest {
 		String pckSha256;
 		String sourceAssemblySha256;
 
-		private Fixture(File root) {
+		private Fixture(File root) throws Exception {
 			this.root = root;
 			this.gameDirectory = LauncherArtifactLayout.gameDirectory(root, branch);
 			this.runtimePackDirectory =
@@ -127,14 +101,7 @@ public final class AndroidAssemblyBootstrapperRuntimePackValidationTest {
 				true,
 				(phase, detail) -> { }
 			);
-		}
-
-		static Fixture create() throws Exception {
-			Fixture fixture = new Fixture(
-				Files.createTempDirectory("sts2-native-runtime-pack-test").toFile()
-			);
-			fixture.seed();
-			return fixture;
+			seed();
 		}
 
 		private void seed() throws Exception {
@@ -292,11 +259,6 @@ public final class AndroidAssemblyBootstrapperRuntimePackValidationTest {
 				state.toString(2)
 			);
 		}
-
-		@Override
-		public void close() {
-			deleteTree(root);
-		}
 	}
 
 	private static final class FakeEnvironment
@@ -410,18 +372,5 @@ public final class AndroidAssemblyBootstrapperRuntimePackValidationTest {
 		try (FileOutputStream output = new FileOutputStream(file)) {
 			output.write(bytes);
 		}
-	}
-
-	private static void deleteTree(File file) {
-		if (file == null || !file.exists()) {
-			return;
-		}
-		File[] children = file.listFiles();
-		if (children != null) {
-			for (File child : children) {
-				deleteTree(child);
-			}
-		}
-		file.delete();
 	}
 }

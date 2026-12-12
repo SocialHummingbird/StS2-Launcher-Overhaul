@@ -4,7 +4,9 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
+import org.junit.Rule;
 
+import org.junit.rules.TemporaryFolder;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,64 +15,32 @@ public final class BranchInstallationStateTest {
 	private static final String SHA256 =
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-	@Test
-	public void missingManagedPckPreparationEvidenceIsRejected() throws Exception {
-		File filesDirectory = Files.createTempDirectory("sts2-state-").toFile();
-		writeState(filesDirectory, "");
-
-		BranchInstallationState.Result result =
-			BranchInstallationState.inspect(filesDirectory, "public");
-
-		assertFalse(result.isReady());
-		assertTrue(result.summary(), result.summary().contains("evidence is missing"));
-		assertTrue(result.summary(), result.summary().contains("Update selected version"));
-	}
+	@Rule public final TemporaryFolder directory = new TemporaryFolder();
 
 	@Test
-	public void corruptManagedPckPreparationEvidenceIsRejected() throws Exception {
-		File filesDirectory = Files.createTempDirectory("sts2-state-").toFile();
-		writeState(filesDirectory, ",\"pckPreparationVersion\":37");
-
-		BranchInstallationState.Result result =
-			BranchInstallationState.inspect(filesDirectory, "public");
-
-		assertFalse(result.isReady());
-		assertTrue(result.summary(), result.summary().contains("evidence is missing"));
-		assertTrue(result.summary(), result.summary().contains("android-pck-v2"));
-	}
-
-	@Test
-	public void staleManagedPckPreparationEvidenceIsRejected() throws Exception {
-		File filesDirectory = Files.createTempDirectory("sts2-state-").toFile();
-		writeState(
-			filesDirectory,
+	public void missingCorruptOrStalePreparationRequiresAnUpdate() throws Exception {
+		for (String evidence : new String[] {
+			"",
+			",\"pckPreparationVersion\":37",
 			",\"pckPreparationVersion\":\"android-pck-v1\""
-		);
-
-		BranchInstallationState.Result result =
-			BranchInstallationState.inspect(filesDirectory, "public");
-
-		assertFalse(result.isReady());
-		assertTrue(result.summary(), result.summary().contains("evidence is missing"));
-		assertTrue(result.summary(), result.summary().contains("Update selected version"));
+		}) {
+			BranchInstallationState.Result result = inspect(evidence);
+			String context = evidence + " -> " + result.summary();
+			assertFalse(context, result.isReady());
+			assertTrue(context, result.summary().contains("evidence is missing"));
+			assertTrue(context, result.summary().contains("android-pck-v2"));
+			assertTrue(context, result.summary().contains("Update selected version"));
+		}
 	}
 
 	@Test
 	public void currentManagedPckPreparationEvidenceIsAccepted() throws Exception {
-		File filesDirectory = Files.createTempDirectory("sts2-state-").toFile();
-		writeState(
-			filesDirectory,
-			",\"pckPreparationVersion\":\"android-pck-v2\""
-		);
-
-		BranchInstallationState.Result result =
-			BranchInstallationState.inspect(filesDirectory, "public");
-
+		BranchInstallationState.Result result = inspect(",\"pckPreparationVersion\":\"android-pck-v2\"");
 		assertTrue(result.summary(), result.isReady());
 	}
 
-	private static void writeState(File filesDirectory, String preparationEvidence)
-		throws Exception {
+	private BranchInstallationState.Result inspect(String preparationEvidence) throws Exception {
+		File filesDirectory = directory.newFolder();
 		File stateFile = LauncherArtifactLayout.installationStateFile(
 			filesDirectory,
 			"public"
@@ -83,5 +53,6 @@ public final class BranchInstallationStateTest {
 			+ ",\"pckSha256\":\"" + SHA256 + "\""
 			+ ",\"sourceAssemblySha256\":\"" + SHA256 + "\"}}";
 		Files.write(stateFile.toPath(), state.getBytes(StandardCharsets.UTF_8));
+		return BranchInstallationState.inspect(filesDirectory, "public");
 	}
 }

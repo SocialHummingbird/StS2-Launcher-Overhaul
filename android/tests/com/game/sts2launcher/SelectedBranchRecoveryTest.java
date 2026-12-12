@@ -1,8 +1,9 @@
 package com.game.sts2launcher;
 
-import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.io.IOException;
@@ -15,16 +16,12 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public final class SelectedBranchRecoveryTest {
+	@Rule public final TemporaryFolder directory = TemporaryFolder.builder().assureDeletion().build();
 	private File root;
 
 	@Before
-	public void setUp() throws Exception {
-		root = Files.createTempDirectory("sts2-native-recovery-").toFile();
-	}
-
-	@After
-	public void tearDown() throws Exception {
-		deleteTree(root);
+	public void setUp() {
+		root = directory.getRoot();
 	}
 
 	@Test
@@ -109,13 +106,27 @@ public final class SelectedBranchRecoveryTest {
 		File credentials = new File(root, "steam_credentials/account.bin");
 		write(save, saveBytes);
 		write(credentials, credentialBytes);
-		write(new File(LauncherArtifactLayout.gameDirectory(root, "public-beta"), "SlayTheSpire2.pck"), "beta");
+		File godotCache = new File(root, ".godot/mono/publish/arm64/known-good.dll");
+		File workshop = new File(root, "workshop/mod.bin");
+		File arbitrary = new File(root, "application-settings.json");
+		File otherBranch = new File(LauncherArtifactLayout.gameDirectory(root, "nightly"), "SlayTheSpire2.pck");
+		write(godotCache, "active-cache");
+		write(workshop, "mod");
+		write(arbitrary, "settings");
+		write(otherBranch, "nightly");
+		File selected = new File(LauncherArtifactLayout.gameDirectory(root, "public-beta"), "SlayTheSpire2.pck");
+		write(selected, "beta");
 
 		SelectedBranchRecovery.Result result = SelectedBranchRecovery.recover(root);
 
 		assertTrue(result.summary(), result.succeeded());
+		assertFalse(selected.exists());
 		assertArrayEquals(saveBytes, Files.readAllBytes(save.toPath()));
 		assertArrayEquals(credentialBytes, Files.readAllBytes(credentials.toPath()));
+		assertEquals("active-cache", read(godotCache));
+		assertEquals("mod", read(workshop));
+		assertEquals("settings", read(arbitrary));
+		assertEquals("nightly", read(otherBranch));
 	}
 
 	@Test
@@ -204,31 +215,6 @@ public final class SelectedBranchRecoveryTest {
 		assertEquals("beta-pack", read(betaPack));
 	}
 
-	@Test
-	public void recoveryNeverPerformsBroadApplicationDataDeletion() throws Exception {
-		select("public-beta");
-		File godotCache = new File(root, ".godot/mono/publish/arm64/known-good.dll");
-		File saves = new File(root, "saves/slot.save");
-		File workshop = new File(root, "workshop/mod.bin");
-		File arbitrary = new File(root, "application-settings.json");
-		File otherBranch = new File(LauncherArtifactLayout.gameDirectory(root, "nightly"), "SlayTheSpire2.pck");
-		write(godotCache, "active-cache");
-		write(saves, "save");
-		write(workshop, "mod");
-		write(arbitrary, "settings");
-		write(otherBranch, "nightly");
-		write(new File(LauncherArtifactLayout.gameDirectory(root, "public-beta"), "SlayTheSpire2.pck"), "beta");
-
-		SelectedBranchRecovery.Result result = SelectedBranchRecovery.recover(root);
-
-		assertTrue(result.summary(), result.succeeded());
-		assertEquals("active-cache", read(godotCache));
-		assertEquals("save", read(saves));
-		assertEquals("mod", read(workshop));
-		assertEquals("settings", read(arbitrary));
-		assertEquals("nightly", read(otherBranch));
-	}
-
 	private void select(String branch) throws IOException {
 		write(LauncherArtifactLayout.selectedBranchFile(root), branch);
 	}
@@ -257,18 +243,5 @@ public final class SelectedBranchRecoveryTest {
 
 	private static String read(File file) throws IOException {
 		return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
-	}
-
-	private static void deleteTree(File target) throws IOException {
-		if (target == null || !target.exists()) {
-			return;
-		}
-		File[] children = target.listFiles();
-		if (children != null) {
-			for (File child : children) {
-				deleteTree(child);
-			}
-		}
-		Files.deleteIfExists(target.toPath());
 	}
 }
