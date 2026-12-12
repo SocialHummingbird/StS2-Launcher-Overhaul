@@ -16,15 +16,8 @@ internal static partial class Program
         True(draining, "A timed-out preparation must report that mutations are still draining.");
         True(!preparation.IsCompleted, "The caller must retain its interaction lock until preparation settles.");
         source.SetResult(42);
-        try
-        {
-            preparation.GetAwaiter().GetResult();
-            throw new Exception("Late successful preparation incorrectly authorized a launch.");
-        }
-        catch (TimeoutException error)
-        {
-            True(ReferenceEquals(timeout, error), "Drain completion must preserve the original timeout.");
-        }
+        var error = Throws<TimeoutException>(() => preparation.GetAwaiter().GetResult());
+        True(ReferenceEquals(timeout, error), "Drain completion must preserve the original timeout.");
     }
 
     private static void PreparationTimeoutObservesLateFailure()
@@ -36,8 +29,7 @@ internal static partial class Program
         True(!preparation.IsCompleted, "Retry must remain blocked while abandoned work can mutate files.");
         var failure = new InvalidOperationException("late preparation failure");
         source.SetException(failure);
-        try { preparation.GetAwaiter().GetResult(); }
-        catch (TimeoutException) { }
+        Throws<TimeoutException>(() => preparation.GetAwaiter().GetResult());
         True(ReferenceEquals(failure, observed), "Late preparation exceptions must be observed before releasing controls.");
     }
 

@@ -15,7 +15,7 @@ internal static partial class Program
             using var fixture = new WorkshopRecoveryFixture();
             var installed = fixture.Seed(fixture.Item(42, "committed")).Items.Single().Installed;
             File.WriteAllText(fixture.ManifestPath, invalid);
-            WorkshopInventoryMustFail(() => fixture.Stager.CleanupBeforeFirstLoad());
+            Throws<IOException>(() => fixture.Stager.CleanupBeforeFirstLoad());
             Equal(invalid, File.ReadAllText(fixture.ManifestPath), "Startup cleanup must preserve invalid inventory bytes.");
             Equal("committed", File.ReadAllText(Path.Combine(installed.Directory, "mod.dll")), "Invalid inventory cannot authorize deletion of a committed generation.");
         }
@@ -26,7 +26,7 @@ internal static partial class Program
         using var fixture = new WorkshopRecoveryFixture();
         var installed = fixture.Seed(fixture.Item(42, "committed")).Items.Single().Installed;
         File.Delete(fixture.ManifestPath);
-        WorkshopInventoryMustFail(() => fixture.Stager.CleanupBeforeFirstLoad());
+        Throws<IOException>(() => fixture.Stager.CleanupBeforeFirstLoad());
         True(!File.Exists(fixture.ManifestPath), "Missing inventory with existing generations must not become an invented empty inventory.");
         Equal("committed", File.ReadAllText(Path.Combine(installed.Directory, "mod.dll")), "A missing inventory cannot authorize generation deletion.");
     }
@@ -39,7 +39,7 @@ internal static partial class Program
         // Deny reads while permitting replacement, reproducing the dangerous
         // distinction between an unreadable inventory and a failed save.
         using (var locked = new FileStream(fixture.ManifestPath, FileMode.Open, FileAccess.Read, FileShare.Delete))
-            WorkshopInventoryMustFail(() => fixture.Stager.CleanupBeforeFirstLoad());
+            Throws<IOException>(() => fixture.Stager.CleanupBeforeFirstLoad());
         Equal(original, File.ReadAllText(fixture.ManifestPath), "A read failure must not publish an empty replacement.");
         Equal("committed", File.ReadAllText(Path.Combine(installed.Directory, "mod.dll")), "A read failure cannot authorize deletion of installed files.");
     }
@@ -50,7 +50,7 @@ internal static partial class Program
         var installed = fixture.Seed(fixture.Item(42, "committed")).Items.Single().Installed;
         const string invalid = "{\"Version\":999,\"Items\":[]}";
         File.WriteAllText(fixture.ManifestPath, invalid);
-        WorkshopInventoryMustFail(() => fixture.Stager.SaveFailure(new SteamWorkshopSyncMetadata { SyncStatus = "discovery-failed", SyncError = "offline" }));
+        Throws<IOException>(() => fixture.Stager.SaveFailure(new SteamWorkshopSyncMetadata { SyncStatus = "discovery-failed", SyncError = "offline" }));
         Equal(invalid, File.ReadAllText(fixture.ManifestPath), "Reporting a sync failure must preserve unreadable inventory bytes.");
         Equal("committed", File.ReadAllText(Path.Combine(installed.Directory, "mod.dll")), "Reporting a failure must preserve committed packages.");
     }
@@ -61,13 +61,13 @@ internal static partial class Program
         var installed = fixture.Seed(fixture.Item(42, "committed")).Items.Single().Installed;
         const string invalid = "{broken";
         File.WriteAllText(fixture.ManifestPath, invalid);
-        WorkshopInventoryMustFail(() => fixture.Stager.Stage(new[] { new SteamWorkshopItem(42, "A", fixture.Source(42), 2, status: "download-failed", error: "offline") }, WorkshopRecoveryFixture.Complete));
+        Throws<IOException>(() => fixture.Stager.Stage(new[] { new SteamWorkshopItem(42, "A", fixture.Source(42), 2, status: "download-failed", error: "offline") }, WorkshopRecoveryFixture.Complete));
         Equal(invalid, File.ReadAllText(fixture.ManifestPath), "Failed repair must preserve invalid inventory bytes.");
-        WorkshopInventoryMustFail(() => fixture.Stager.Stage(new[] { fixture.Item(42, "partial") }, new SteamWorkshopSyncMetadata { SyncStatus = "dependencies-incomplete" }));
+        Throws<IOException>(() => fixture.Stager.Stage(new[] { fixture.Item(42, "partial") }, new SteamWorkshopSyncMetadata { SyncStatus = "dependencies-incomplete" }));
         Equal(invalid, File.ReadAllText(fixture.ManifestPath), "Partial discovery cannot replace an unknown inventory.");
         var empty = fixture.Item(42, "empty");
         File.Delete(Path.Combine(fixture.Source(42), "mod.dll"));
-        WorkshopInventoryMustFail(() => fixture.Stager.Stage(new[] { empty }, WorkshopRecoveryFixture.Complete));
+        Throws<IOException>(() => fixture.Stager.Stage(new[] { empty }, WorkshopRecoveryFixture.Complete));
         Equal(invalid, File.ReadAllText(fixture.ManifestPath), "A staging failure cannot publish inventory repair.");
         Equal("committed", File.ReadAllText(Path.Combine(installed.Directory, "mod.dll")), "Every failed repair must preserve the old committed payload.");
         var repaired = fixture.Seed(fixture.Item(42, "repaired"));
@@ -94,14 +94,6 @@ internal static partial class Program
         Equal("42,168", string.Join(",", replacement.Items.Select(item => item.PublishedFileId).Order()), "A successful A replacement may retire dependencies no committed source needs.");
         fixture.Stager.CleanupBeforeFirstLoad();
         True(!Directory.Exists(oldB) && !Directory.Exists(oldD), "Unreferenced B and D may be deleted only after the replacement commits.");
-    }
-
-    private static void WorkshopInventoryMustFail(Action action)
-    {
-        var failed = false;
-        try { action(); }
-        catch (IOException) { failed = true; }
-        True(failed, "An unreadable or unknown inventory must report a failure instead of becoming known-empty.");
     }
 
     private sealed class WorkshopRecoveryFixture : IDisposable

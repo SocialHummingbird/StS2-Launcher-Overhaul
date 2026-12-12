@@ -21,13 +21,8 @@ internal static partial class Program
         var operation = new LauncherStartupOperation("attempt-timeout");
         var source = new TaskCompletionSource<bool>();
         var task = operation.StartGame(() => source.Task);
-        try
-        {
-            operation.WaitAsync(task, new LauncherAsyncSignalWaiter(new LaunchTestSignals()), LauncherMonotonicDeadline.Start(TimeSpan.FromMilliseconds(10)))
-                .GetAwaiter().GetResult();
-            throw new Exception("A stuck task was accepted as complete.");
-        }
-        catch (TimeoutException) { }
+        Throws<TimeoutException>(() => operation.WaitAsync(task, new LauncherAsyncSignalWaiter(new LaunchTestSignals()),
+            LauncherMonotonicDeadline.Start(TimeSpan.FromMilliseconds(10))).GetAwaiter().GetResult());
         True(operation.RequiresRestart, "Timeout must fail the operation without starting another game task.");
         source.SetResult(true);
         True(!operation.Complete(), "Timed-out work cannot revive the operation.");
@@ -72,12 +67,7 @@ internal static partial class Program
         var operation = new LauncherStartupOperation("attempt-c");
         var calls = 0;
         operation.StartGame(() => { calls++; return Task.CompletedTask; });
-        try
-        {
-            operation.StartGame(() => { calls++; return Task.CompletedTask; });
-            throw new Exception("Second startup was accepted.");
-        }
-        catch (InvalidOperationException) { }
+        Throws<InvalidOperationException>(() => operation.StartGame(() => { calls++; return Task.CompletedTask; }));
         Equal(1, calls, "A second factory must never run.");
         True(operation.Complete(), "A completed owned task can finish the attempt.");
         operation.Fail();

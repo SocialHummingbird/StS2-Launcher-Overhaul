@@ -85,10 +85,7 @@ internal static partial class Program
     {
         var detail = new PublishedFileDetails { publishedfileid = 42, result = 1, time_updated = 12, hcontent_file = 100 };
         var info = new CPublishedFile_GetItemInfo_Response.WorkshopItemInfo { published_file_id = 42, time_updated = 13, manifest_id = 101 };
-        var rejected = false;
-        try { SteamWorkshopRevisionResolver.Resolve(detail, info, "public-beta"); }
-        catch (InvalidOperationException) { rejected = true; }
-        True(rejected, "A preparation must not combine latest details with an independently fetched different revision.");
+        Throws<InvalidOperationException>(() => SteamWorkshopRevisionResolver.Resolve(detail, info, "public-beta"));
     }
 
     private static void WorkshopRevisionRejectsUnprovenVersionedSelection()
@@ -96,10 +93,8 @@ internal static partial class Program
         var detail = new PublishedFileDetails { publishedfileid = 42, result = 1, time_updated = 12, hcontent_file = 100 };
         detail.author_snapshots.Add(new PublishedFileAuthorSnapshot { timestamp = 10, manifestid = 99, game_branch_max = "public" });
         var info = new CPublishedFile_GetItemInfo_Response.WorkshopItemInfo { published_file_id = 42, time_updated = 12, manifest_id = 100 };
-        var rejected = false;
-        try { SteamWorkshopRevisionResolver.Resolve(detail, info, "public-beta"); }
-        catch (InvalidOperationException ex) { rejected = ex.Message.Contains("author snapshot", StringComparison.OrdinalIgnoreCase); }
-        True(rejected, "Mismatched author snapshot metadata must fail preparation instead of combining different query revisions.");
+        var error = Throws<InvalidOperationException>(() => SteamWorkshopRevisionResolver.Resolve(detail, info, "public-beta"));
+        Contains(error.Message, "author snapshot", "The mismatched snapshot must explain the failure.");
     }
 
     private static void WorkshopRevisionUsesCoherentCurrentMetadata()
@@ -178,10 +173,8 @@ internal static partial class Program
     {
         var fixture = WorkshopVersionedMetadata(42, 20, 100,
             new PublishedFileAuthorSnapshot { timestamp = 20, manifestid = 100, game_branch_min = "public", game_branch_max = "public" });
-        var rejected = false;
-        try { SteamWorkshopRevisionResolver.Resolve(fixture.Detail, fixture.Info, "public-beta"); }
-        catch (InvalidOperationException ex) { rejected = ex.Message.Contains("compatible", StringComparison.OrdinalIgnoreCase); }
-        True(rejected, "An explicitly restricted current payload must not become an unrestricted latest fallback.");
+        var error = Throws<InvalidOperationException>(() => SteamWorkshopRevisionResolver.Resolve(fixture.Detail, fixture.Info, "public-beta"));
+        Contains(error.Message, "compatible", "Restricted payloads must not fall back to the latest release.");
     }
 
     private static void WorkshopRevisionUsesVerifiedNativeBranchOrder()
@@ -199,18 +192,14 @@ internal static partial class Program
     {
         var fixture = WorkshopVersionedMetadata(42, 20, 100,
             new PublishedFileAuthorSnapshot { timestamp = 20, manifestid = 100, game_branch_min = "version_a", game_branch_max = "version_z" });
-        var rejected = false;
-        try { SteamWorkshopRevisionResolver.Resolve(fixture.Detail, fixture.Info, "version_m",
-            new SteamWorkshopBranchOrder(new[] { "version_a", "version_m", "version_z" }, "test:raw-order", isVerified: false)); }
-        catch (InvalidOperationException ex) { rejected = ex.Message.Contains("order", StringComparison.OrdinalIgnoreCase); }
-        True(rejected, "Unverified raw or alphabetical branch order cannot establish an interval's compatibility.");
+        var error = Throws<InvalidOperationException>(() => SteamWorkshopRevisionResolver.Resolve(fixture.Detail, fixture.Info, "version_m",
+            new SteamWorkshopBranchOrder(new[] { "version_a", "version_m", "version_z" }, "test:raw-order", isVerified: false)));
+        Contains(error.Message, "order", "Unverified branch order cannot establish compatibility.");
         fixture = WorkshopVersionedMetadata(42, 20, 100,
             new PublishedFileAuthorSnapshot { timestamp = 20, manifestid = 100, game_branch_min = "version_a", game_branch_max = "missing_bound" });
-        rejected = false;
-        try { SteamWorkshopRevisionResolver.Resolve(fixture.Detail, fixture.Info, "version_m",
-            new SteamWorkshopBranchOrder(new[] { "version_a", "version_m", "version_z" }, "test:verified-order", isVerified: true)); }
-        catch (InvalidOperationException ex) { rejected = ex.Message.Contains("unknown bounds", StringComparison.OrdinalIgnoreCase); }
-        True(rejected, "Verified ordering cannot supply a missing range bound.");
+        error = Throws<InvalidOperationException>(() => SteamWorkshopRevisionResolver.Resolve(fixture.Detail, fixture.Info, "version_m",
+            new SteamWorkshopBranchOrder(new[] { "version_a", "version_m", "version_z" }, "test:verified-order", isVerified: true)));
+        Contains(error.Message, "unknown bounds", "Verified ordering cannot supply a missing range bound.");
     }
 
     private static void WorkshopRevisionRejectsAmbiguousSnapshotTimestamp()
@@ -219,10 +208,8 @@ internal static partial class Program
             new PublishedFileAuthorSnapshot { timestamp = 21, manifestid = 100, game_branch_min = "public", game_branch_max = "public" },
             new PublishedFileAuthorSnapshot { timestamp = 20, manifestid = 98, game_branch_min = "public-beta", game_branch_max = "public-beta" },
             new PublishedFileAuthorSnapshot { timestamp = 20, manifestid = 99, game_branch_min = "public-beta", game_branch_max = "public-beta" });
-        var rejected = false;
-        try { SteamWorkshopRevisionResolver.Resolve(fixture.Detail, fixture.Info, "public-beta"); }
-        catch (InvalidOperationException ex) { rejected = ex.Message.Contains("ambiguous", StringComparison.OrdinalIgnoreCase); }
-        True(rejected, "Equal newest timestamps for different compatible payloads must fail explicitly.");
+        var error = Throws<InvalidOperationException>(() => SteamWorkshopRevisionResolver.Resolve(fixture.Detail, fixture.Info, "public-beta"));
+        Contains(error.Message, "ambiguous", "Equal timestamps for different payloads must fail explicitly.");
     }
 
     private static (PublishedFileDetails Detail, CPublishedFile_GetItemInfo_Response.WorkshopItemInfo Info) WorkshopVersionedMetadata(

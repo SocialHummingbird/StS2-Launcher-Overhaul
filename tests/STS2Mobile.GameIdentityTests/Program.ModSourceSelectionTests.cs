@@ -187,16 +187,8 @@ internal static partial class Program
             Equal(previousCompletion, File.ReadAllText(markerPath), "Successful preparation must preserve the previous completed launch.");
             LauncherModLaunchReadiness.Evaluate("source preparation fixture", new LauncherModSelectionDocument());
             Equal(previousCompletion, File.ReadAllText(markerPath), "Vanilla preparation must preserve the previous completed launch.");
-            var failed = false;
-            try
-            {
-                LauncherModLaunchReadiness.Evaluate("source preparation fixture", ModSourceSelection("workshop:missing"));
-            }
-            catch (InvalidDataException)
-            {
-                failed = true;
-            }
-            True(failed, "An unavailable selected source must fail preparation.");
+            Throws<InvalidDataException>(() =>
+                LauncherModLaunchReadiness.Evaluate("source preparation fixture", ModSourceSelection("workshop:missing")));
             Equal(previousCompletion, File.ReadAllText(markerPath), "Failed preparation must preserve the previous completed launch.");
         }
         finally

@@ -10,12 +10,7 @@ internal static partial class Program
     {
         var writes = 0;
         var request = new AndroidBridgeDispatcher.BridgeRequest<int>(() => ++writes);
-        try
-        {
-            request.Wait(0);
-            throw new InvalidOperationException("A queued request did not time out");
-        }
-        catch (TimeoutException) { }
+        Throws<TimeoutException>(() => request.Wait(0));
         request.Execute();
         Equal(0, writes, "Expired work ran on a later frame");
     }

@@ -69,9 +69,18 @@ internal static partial class Program
         foreach (var failHttp in new[] { false, true })
         {
             using var fixture = new CloudUploadFixture { FailHttp = failHttp, RejectCommit = !failHttp };
-            Throws<Exception>(() => CloudBatch(fixture.Transport, new[] { CloudFile() }).GetAwaiter().GetResult());
+            void Upload() => CloudBatch(fixture.Transport, new[] { CloudFile() }).GetAwaiter().GetResult();
+            if (failHttp)
+            {
+                Equal(HttpStatusCode.ServiceUnavailable, Throws<HttpRequestException>(Upload).StatusCode, "Keep the HTTP failure.");
+                Equal(0, fixture.SuccessCommits, "Failed HTTP must not commit success.");
+            }
+            else
+            {
+                var error = Throws<InvalidOperationException>(Upload);
+                Contains(error.Message, "did not commit", "Steam rejected the upload commit.");
+            }
             Equal(0, fixture.MetadataCalls, "Failed uploads must not proceed to verification.");
-            if (failHttp) Equal(0, fixture.SuccessCommits, "Failed HTTP must not commit success.");
             True(fixture.FailedCommits > 0, "A failed upload should retain the failed-commit notification.");
         }
     }

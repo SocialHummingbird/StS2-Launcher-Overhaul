@@ -29,9 +29,14 @@ internal static partial class Program
         foreach (var mode in new[] { "present", "wrong-app", "delete-fails", "access-denied", "duplicate-present" })
         {
             using var failed = new CleanupClient(mode);
-            Throws<Exception>(() => CloudOwnedCleanup.DeleteAsync(failed, owned, owned[0], default).GetAwaiter().GetResult());
+            void Delete() => CloudOwnedCleanup.DeleteAsync(failed, owned, owned[0], default).GetAwaiter().GetResult();
+            if (mode is "delete-fails" or "access-denied")
+                Throws<InvalidOperationException>(Delete);
+            else
+                Throws<InvalidDataException>(Delete);
+            Equal(mode switch { "wrong-app" or "access-denied" => 1, "delete-fails" => 2, _ => 3 },
+                failed.Calls, $"Cleanup must stop at the failing step for {mode}.");
             Equal(0, failed.Operations, "Failure must release cleanup operation ownership.");
-            if (mode == "delete-fails") Equal(2, failed.Calls, "A failed delete cannot be interpreted as verified absence.");
         }
         using var outside = new CleanupClient("absent");
         Throws<IOException>(() => CloudOwnedCleanup.DeleteAsync(outside, owned, "settings.save", default).GetAwaiter().GetResult());

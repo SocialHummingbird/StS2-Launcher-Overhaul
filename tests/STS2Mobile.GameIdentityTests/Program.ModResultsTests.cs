@@ -154,10 +154,7 @@ internal static partial class Program
         using var fixture = new ModResultsFixture();
         var result = fixture.Result("fixture.json", "fixture", "Loaded");
         result.NativeErrors = new LauncherModNativeError[] { null! };
-        var rejected = false;
-        try { fixture.Write(new[] { result }); }
-        catch (InvalidDataException) { rejected = true; }
-        True(rejected, "A malformed persisted error must be rejected before it can crash the Mods UI.");
+        Throws<InvalidDataException>(() => fixture.Write(new[] { result }));
     }
 
     private static void ModResultsRetainAllManifestsAndNativeErrors()
