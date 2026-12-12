@@ -2,7 +2,23 @@
 
 Updated December 12, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.446
+## Current release v0.2.447
+
+[Release notes](release-notes/v0.2.447.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.447/StS2Launcher-v0.2.447-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.447/StS2Launcher-v0.2.447-arm64-v8a.apk.sha256).
+
+On Android 7.0 and 7.1, install this APK over the existing app. The older updater can fail during APK validation. Uninstalling or clearing data removes local saves.
+
+| Check | Observed result |
+| --- | --- |
+| Android 7.0 | The old ZIP method failed on API 24. The replacement accepted the v0.2.446 ARM64 APK and rejected an incompatible architecture and a corrupt archive. |
+| Sign-in | On a Samsung SM-F711B running Android 15, Back dismissed the sign-in panel in a separate test build. |
+| Regression checks | All 286 managed tests, 64 Android JVM tests and 16 local save scenarios passed. The packaged managed assembly matched the tested assembly. |
+| Android lint | No errors or warnings in the Mono release report. Targeted exceptions are documented in the Android project. Gradle still emits deprecation notices. |
+| Release packaging | Build `447001` passed APK contents, Android crypto and update compatibility checks against build `446001`. |
+
+These checks did not cover a full update installation on a device or a live Steam sign-in.
+
+## Previous release v0.2.446
 
 [Release notes](release-notes/v0.2.446.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.446/StS2Launcher-v0.2.446-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.446/StS2Launcher-v0.2.446-arm64-v8a.apk.sha256).
 
@@ -16,7 +32,7 @@ Updated December 12, 2026. This page separates local validation from physical-de
 
 The device tests used an isolated build. We have not tested the signed release on a device, timed a full game launch or verified live Steam Cloud sync for this release.
 
-## Previous release v0.2.445
+## Earlier release v0.2.445
 
 [Release notes](release-notes/v0.2.445.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.445/StS2Launcher-v0.2.445-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.445/StS2Launcher-v0.2.445-arm64-v8a.apk.sha256).
 

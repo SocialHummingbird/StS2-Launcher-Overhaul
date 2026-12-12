@@ -34,7 +34,7 @@ Already installed? Update over your existing app. **Do not uninstall or clear ap
 
 Android support is still experimental. Performance, audio, graphics, and mod compatibility depend on your device and game version.
 
-The current release is **v0.2.446**. It reduces repeated game file checks, preserves Safe Start across Android restarts and improves recovery after a failed launch. See the [release notes](docs/release-notes/v0.2.446.md) for details.
+The current release is **v0.2.447**. It fixes the updater on Android 7.0 and 7.1. If you use either version, [install the APK](docs/release-notes/v0.2.447.md) over your existing launcher to get the fix. Keep the app installed to preserve local saves.
 
 ## Help and documentation
 

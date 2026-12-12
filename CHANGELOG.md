@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-12 - v0.2.447 Android 7 updater fix and launcher cleanup
+
+- Fix APK validation on Android 7.0 and 7.1. Users on those versions should install this release over the existing app to get the fix.
+- Improve Back navigation and autofill in the Steam sign-in panel and handle missing Steam response data.
+- Consolidate Android storage checks and audio initialization. See the [release notes](docs/release-notes/v0.2.447.md).
+
 ## 2026-12-12 - v0.2.446 Game loading and startup recovery
 
 - Avoid repeated archive reads during Android restart checks and move file operations off the main thread.
