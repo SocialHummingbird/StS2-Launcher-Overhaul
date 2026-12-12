@@ -34,7 +34,7 @@ Already installed? Update over your existing app. **Do not uninstall or clear ap
 
 Android support is still experimental. Performance, audio, graphics, and mod compatibility depend on your device and game version.
 
-The current release is **v0.2.443**. Choose Vanilla or Modded on the new Home page and check your saves, game version and mods before playing. Wider screens also show Workshop switches and sync actions. See the [release notes](docs/release-notes/v0.2.443.md) for the new startup animation and device test results.
+The current release is **v0.2.444**. It fixes a memory problem when creating support reports and adds more detail to Steam Cloud errors. See the [release notes](docs/release-notes/v0.2.444.md) for how to share a sync failure.
 
 ## Help and documentation
 

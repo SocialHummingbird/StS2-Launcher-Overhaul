@@ -2,7 +2,20 @@
 
 Updated December 12, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.443
+## Current release v0.2.444
+
+[Release notes](release-notes/v0.2.444.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.444/StS2Launcher-v0.2.444-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.444/StS2Launcher-v0.2.444-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Report memory | On Windows, summarising a 32 MiB test archive allocated 2,768 bytes, down from 134,575,384 bytes. Summarising the installed 2.16 GB archive allocated 3,008 bytes. These measurements cover the file summary only. |
+| Save sync | Simulated failures covered an offline connection, HTTP 403, an expired Steam login and an upload abort. The tests checked that the new failure entries omit private details. |
+| Regression checks | 293 managed tests and 16 local save-safety scenarios passed. The packaged launcher assembly matched the tested assemblies. |
+| Release packaging | Build `444001` passed APK contents, Android crypto and in-place update compatibility checks against build `443001`. |
+
+The [reported sync failure](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/issues/53) remains under investigation. This release has not been tested on the affected Samsung phone or with live Steam Cloud transfers.
+
+## Previous release v0.2.443
 
 [Release notes](release-notes/v0.2.443.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.443/StS2Launcher-v0.2.443-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.443/StS2Launcher-v0.2.443-arm64-v8a.apk.sha256).
 
@@ -16,7 +29,7 @@ Updated December 12, 2026. This page separates local validation from physical-de
 
 The Fold runs preceded the saved-login label change. The final APK, a physically folded and unfolded session, and live signed-in dashboard actions remain untested on the device.
 
-## Previous release v0.2.442
+## Earlier release v0.2.442
 
 [Release notes](release-notes/v0.2.442.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.442/StS2Launcher-v0.2.442-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.442/StS2Launcher-v0.2.442-arm64-v8a.apk.sha256).
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-12 - v0.2.444 Support report memory fix and Steam Cloud diagnostics
+
+- Keep the game archive out of text reads when creating a support report. Include text only for files up to 4 KiB.
+- Record the failing sync step and available Steam, HTTP and network error codes. See the [release notes](docs/release-notes/v0.2.444.md) for how to report a failed sync.
+
 ## 2026-12-12 - v0.2.443 New launcher dashboard and startup animation
 
 - Choose Vanilla or Modded, check Steam Cloud and the installed version, and manage Workshop mods from Home. Wider screens show mod switches and sync actions alongside the game overview.

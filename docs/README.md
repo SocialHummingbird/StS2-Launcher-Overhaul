@@ -12,6 +12,7 @@
 
 - [Latest release](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/latest)
 - [Current Android testing status](current-android-status.md)
+- [v0.2.444 release notes](release-notes/v0.2.444.md) cover the support report memory fix and Steam Cloud diagnostics.
 - [v0.2.443 release notes](release-notes/v0.2.443.md) cover the new dashboard, Steam status and skippable intro.
 - [v0.2.442 release notes](release-notes/v0.2.442.md) cover the longer Android Steam download timeout and Workshop tests.
 - [v0.2.441 release notes](release-notes/v0.2.441.md) cover Steam server discovery and sign-in errors on Android.
