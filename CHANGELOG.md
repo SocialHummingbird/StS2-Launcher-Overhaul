@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-12 - v0.2.441 Android Steam sign-in connection fixes
+
+- Try Steam's alternate server list on Android if the primary directory returns HTTP 5xx or no TCP servers.
+- Report failed connection attempts that end in an early disconnect separately from timeouts. See the [release notes](docs/release-notes/v0.2.441.md) for device test results.
+
 ## 2026-12-11 - v0.2.440 Android Steam connection and empty save uploads
 
 - Request TCP connection servers from the Steam directory on Android using `cmtype=netfilter`.

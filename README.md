@@ -34,7 +34,7 @@ Already installed? Update over your existing app. **Do not uninstall or clear ap
 
 Android support is still experimental. Performance, audio, graphics, and mod compatibility depend on your device and game version.
 
-The current release is **v0.2.440**. Android requests TCP connection servers from Steam, and Steam Cloud can upload and restore empty saves. See the [release notes](docs/release-notes/v0.2.440.md) for the Fold test and its scope.
+The current release is **v0.2.441**. If Steam's directory returns a server error or lists no TCP servers, Android now tries an alternate list. See the [release notes](docs/release-notes/v0.2.441.md) for the Galaxy Z Fold test and its scope.
 
 ## Help and documentation
 

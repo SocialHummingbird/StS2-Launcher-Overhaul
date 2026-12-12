@@ -1,8 +1,20 @@
 # Android testing status
 
-Updated December 11, 2026. This page separates local validation from physical-device and live-service results.
+Updated December 12, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.440
+## Current release v0.2.441
+
+[Release notes](release-notes/v0.2.441.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.441/StS2Launcher-v0.2.441-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.441/StS2Launcher-v0.2.441-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Automated checks | 290 managed tests, 62 Android unit tests and 15 local save-safety scenarios passed. Both desktop launcher layouts and the three desktop mod selection scenarios passed. |
+| Live Fold test | A separate test app completed encrypted Steam connections in three cases. The default request returned 26 TCP servers. A controlled region request returned HTTP 500, and an unfiltered request returned no TCP servers. Both fallback requests returned 83 servers and connected on the first attempt. |
+| Release packaging | Build `441001` passed APK contents, Android crypto and signing compatibility checks against `440001`. The packaged launcher assembly matched the assembly used in the managed tests and save-safety checks. |
+
+The Fold test stopped before sending credentials. A full password and Steam Guard sign-in and installation of the final APK on the Fold remain unverified. The original reports do not include the directory responses.
+
+## Previous release v0.2.440
 
 [Release notes](release-notes/v0.2.440.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.440/StS2Launcher-v0.2.440-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.440/StS2Launcher-v0.2.440-arm64-v8a.apk.sha256).
 
@@ -14,7 +26,7 @@ Updated December 11, 2026. This page separates local validation from physical-de
 
 Fresh password and Steam Guard sign-in and installation of the final APK on the Fold remain unverified.
 
-## Previous release v0.2.439
+## Earlier release v0.2.439
 
 [Release notes](release-notes/v0.2.439.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.439/StS2Launcher-v0.2.439-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.439/StS2Launcher-v0.2.439-arm64-v8a.apk.sha256).
 
