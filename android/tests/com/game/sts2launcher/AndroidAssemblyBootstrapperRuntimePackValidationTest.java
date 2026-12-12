@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertTrue;
@@ -30,9 +31,7 @@ public final class AndroidAssemblyBootstrapperRuntimePackValidationTest {
 		try (Fixture fixture = Fixture.create()) {
 			assertTrue(
 				"The native bootstrap validator must accept an exact ready N+1 pack.",
-				fixture.bootstrapper.isRuntimePackManifestUsableForTesting(
-					fixture.runtimePackDirectory
-				)
+				fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null)
 			);
 
 			fixture.writeReadyState(
@@ -42,9 +41,7 @@ public final class AndroidAssemblyBootstrapperRuntimePackValidationTest {
 			);
 			assertFalse(
 				"A syntactically ready state from another generation must fail closed.",
-				fixture.bootstrapper.isRuntimePackManifestUsableForTesting(
-					fixture.runtimePackDirectory
-				)
+				fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null)
 			);
 		}
 	}
@@ -60,18 +57,28 @@ public final class AndroidAssemblyBootstrapperRuntimePackValidationTest {
 			writeText(fixture.validationReport, report.toString(2));
 			assertFalse(
 				"A mixed-generation report and compatibility manifest must be rejected.",
-				fixture.bootstrapper.isRuntimePackManifestUsableForTesting(
-					fixture.runtimePackDirectory
-				)
+				fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null)
 			);
 
 			writeText(fixture.validationReport, "{\"schemaVersion\":3");
 			assertFalse(
 				"A truncated validation report must be rejected.",
-				fixture.bootstrapper.isRuntimePackManifestUsableForTesting(
-					fixture.runtimePackDirectory
-				)
+				fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null)
 			);
+		}
+	}
+
+	@Test
+	public void validationRejectsArchiveTouchedAfterLaunchSnapshotEvenIfContentStillMatches() throws Exception {
+		try (Fixture fixture = Fixture.create()) {
+			File pck = new File(fixture.gameDirectory, "SlayTheSpire2.pck");
+			AndroidPreparedGameFiles files = AndroidPreparedGameFiles.prepare(fixture.gameDirectory, fixture.branch, false);
+			assertEquals(fixture.pckSha256, files.sha256(pck));
+			assertTrue(fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, files));
+			Files.setLastModifiedTime(pck.toPath(), java.nio.file.attribute.FileTime.fromMillis(pck.lastModified() + 2000));
+			assertEquals("", files.sha256(pck));
+			assertFalse("A changed archive must invalidate the routing snapshot",
+				fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, files));
 		}
 	}
 
@@ -83,9 +90,7 @@ public final class AndroidAssemblyBootstrapperRuntimePackValidationTest {
 			byte[] before = Files.readAllBytes(pck.toPath());
 
 			assertTrue(
-				fixture.bootstrapper.isRuntimePackManifestUsableForTesting(
-					fixture.runtimePackDirectory
-				)
+				fixture.bootstrapper.isRuntimePackManifestUsable(fixture.runtimePackDirectory, null)
 			);
 			assertArrayEquals(
 				"Native runtime-pack validation must not mutate the selected PCK.",

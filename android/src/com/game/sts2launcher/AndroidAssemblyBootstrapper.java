@@ -267,7 +267,7 @@ final class AndroidAssemblyBootstrapper {
 		);
 	}
 
-	void logStartupFreshnessProbe() {
+	private void logStartupFreshnessProbe(String runtimeId) {
 		try {
 			CacheState state = environment.readCacheState();
 			String arch = environment.runtimeGodotArchDirectory();
@@ -283,11 +283,7 @@ final class AndroidAssemblyBootstrapper {
 					+ " storedVersionCode=" + state.versionCode
 					+ " storedPackage=" + state.packageName
 					+ " storedRuntimeId=" + state.runtimeId
-					+ " currentRuntimeId=" + (
-						pendingGameLaunch
-							? currentRuntimeCacheId()
-							: bootstrapRuntimeCacheId()
-					)
+					+ " currentRuntimeId=" + runtimeId
 					+ " arch=" + arch
 					+ " cacheDirExists=" + destination.isDirectory()
 					+ " sts2MobileBytes=" + (patcher.exists() ? patcher.length() : -1)
@@ -297,13 +293,13 @@ final class AndroidAssemblyBootstrapper {
 		}
 	}
 
-	Result prepare() {
+	Result prepare(AndroidPreparedGameFiles files) {
 		try {
 			timeline.record(
 				"native assembly setup",
 				"Preparing Mono/.NET assembly cache"
 			);
-			prepareOnce();
+			prepareOnce(files);
 			timeline.record(
 				"native assembly setup complete",
 				"Assembly cache prepared"
@@ -316,15 +312,15 @@ final class AndroidAssemblyBootstrapper {
 				error
 			);
 			discardFailedStaging();
-			return Result.failure(buildFailureDiagnostics(error));
+			return Result.failure(buildFailureDiagnostics(error, files));
 		}
 	}
 
-	private String buildFailureDiagnostics(RuntimeException firstFailure) {
+	private String buildFailureDiagnostics(RuntimeException firstFailure, AndroidPreparedGameFiles files) {
 		File destination = publishDirectory();
 		File source = findAssembliesDirectory();
 		File runtimePackCandidate = runtimePackCandidateDirectory();
-		File usableRuntimePack = findRuntimePackDirectory();
+		File usableRuntimePack = findRuntimePackDirectory(files);
 		CacheState cacheState = environment.readCacheState();
 		PreparationFailure originalContext =
 			findPreparationFailure(firstFailure);
@@ -553,13 +549,13 @@ final class AndroidAssemblyBootstrapper {
 		return new PreparationFailure(operation, path, message, cause);
 	}
 
-	private void prepareOnce() {
+	private void prepareOnce(AndroidPreparedGameFiles files) {
 		recoverInterruptedCacheReplacement();
 		File sourceDirectory = pendingGameLaunch
 			? findAssembliesDirectory()
 			: null;
 		File runtimePackDirectory = pendingGameLaunch
-			? findRuntimePackDirectory()
+			? findRuntimePackDirectory(files)
 			: null;
 		File runtimePackGameAssembly =
 			runtimePackGameAssembly(runtimePackDirectory);
@@ -580,6 +576,7 @@ final class AndroidAssemblyBootstrapper {
 			? currentRuntimeCacheId(runtimePackDirectory)
 			: bootstrapRuntimeCacheId();
 
+		logStartupFreshnessProbe(runtimeId);
 		boolean bootstrapHasGameCode =
 			!requiresGameAssemblies
 				&& hasStaleCachedBranchGameCodeAssemblies(destination);
@@ -1119,10 +1116,6 @@ final class AndroidAssemblyBootstrapper {
 			+ "|version=" + environment.versionCode()
 			+ "|schema=" + ASSEMBLY_CACHE_SCHEMA
 			+ "|arch=" + environment.runtimeGodotArchDirectory();
-	}
-
-	private String currentRuntimeCacheId() {
-		return currentRuntimeCacheId(findRuntimePackDirectory());
 	}
 
 	private String currentRuntimeCacheId(File runtimePackDirectory) {
@@ -1773,7 +1766,7 @@ final class AndroidAssemblyBootstrapper {
 			: null;
 	}
 
-	private File findRuntimePackDirectory() {
+	private File findRuntimePackDirectory(AndroidPreparedGameFiles files) {
 		if (!isGamePckReady()) {
 			return null;
 		}
@@ -1782,7 +1775,7 @@ final class AndroidAssemblyBootstrapper {
 			return null;
 		}
 
-		if (!isRuntimePackManifestUsable(directory)) {
+		if (!isRuntimePackManifestUsable(directory, files)) {
 			environment.warn(
 				"Ignoring runtime pack with incomplete or mismatched manifest: "
 					+ directory.getAbsolutePath()
@@ -1792,9 +1785,10 @@ final class AndroidAssemblyBootstrapper {
 		return directory;
 	}
 
-	private boolean isRuntimePackManifestUsable(
-		File runtimePackDirectory
-	) {
+	boolean isRuntimePackManifestUsable(File runtimePackDirectory, AndroidPreparedGameFiles files) {
+		if (files != null && !files.matches(environment.gameDirectory(), environment.selectedBranch())) {
+			return false;
+		}
 		if (
 			runtimePackDirectory == null
 				|| !runtimePackDirectory.exists()
@@ -1909,7 +1903,7 @@ final class AndroidAssemblyBootstrapper {
 			if (
 				!installMarker.isFile()
 					|| !installGeneration.equalsIgnoreCase(
-						sha256Hex(installMarker)
+						selectedDigest(installMarker, files)
 					)
 			) {
 				environment.warn(
@@ -1954,7 +1948,7 @@ final class AndroidAssemblyBootstrapper {
 				);
 				return false;
 			}
-			String selectedPckSha256 = sha256Hex(selectedPck);
+			String selectedPckSha256 = selectedDigest(selectedPck, files);
 			if (!sourcePckSha256.equalsIgnoreCase(selectedPckSha256)) {
 				environment.warn(
 					"Runtime pack selected PCK hash mismatch: declared="
@@ -1986,7 +1980,7 @@ final class AndroidAssemblyBootstrapper {
 				return false;
 			}
 			String selectedSourceSha256 =
-				sha256Hex(selectedSourceAssembly);
+				selectedDigest(selectedSourceAssembly, files);
 			if (
 				!sourceAssemblySha256.equalsIgnoreCase(
 					selectedSourceSha256
@@ -2961,8 +2955,9 @@ final class AndroidAssemblyBootstrapper {
 		}
 	}
 
-	boolean isRuntimePackManifestUsableForTesting(File runtimePackDirectory) {
-		return isRuntimePackManifestUsable(runtimePackDirectory);
+	// A changed file invalidates this route. Never replace its digest with a second read.
+	private String selectedDigest(File file, AndroidPreparedGameFiles files) {
+		return files == null ? sha256Hex(file) : files.sha256(file);
 	}
 
 	private String gameIdentityId(

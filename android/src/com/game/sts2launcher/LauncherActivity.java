@@ -16,10 +16,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.security.MessageDigest;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
@@ -27,7 +24,6 @@ import androidx.core.splashscreen.SplashScreen;
 
 public class LauncherActivity extends Activity {
 	private static final String TAG = "STS2Mobile";
-	private static final String PCK_FILE = "SlayTheSpire2.pck";
 	private static final String LAST_STARTUP_CONTEXT_FILE = "last_startup_context.txt";
 	private static final String LAST_STARTUP_TIMELINE_FILE = "last_startup_timeline.txt";
 	private static AndroidPreparedGameFiles preparedGameFiles;
@@ -171,14 +167,13 @@ public class LauncherActivity extends Activity {
 
 	private PreparedRoute prepareStartupRouting(boolean pendingGameLaunch) {
 		recordStartupPhase("native launcher activity onCreate", "pendingGameLaunch=" + pendingGameLaunch);
-		logSelectedBranchBeforeRouting(false);
 
 		if (shouldUseNativeX86Fallback()) {
 			return new PreparedRoute(NativeFallbackActivity.class, null, pendingGameLaunch, "native_fallback", null);
 		}
 
 		String selectedBranch = readSelectedBranch();
-		File gameDirectory = resolveGameDir();
+		File gameDirectory = SteamBranchInfo.gameDirectory(getFilesDir(), selectedBranch);
 		AndroidAssemblyBootstrapper assemblyBootstrapper =
 			new AndroidAssemblyBootstrapper(
 				this,
@@ -187,15 +182,13 @@ public class LauncherActivity extends Activity {
 				pendingGameLaunch,
 				this::recordStartupPhase
 			);
-		assemblyBootstrapper.logStartupFreshnessProbe();
-		AndroidAssemblyBootstrapper.Result assemblyResult =
-			assemblyBootstrapper.prepare();
 		AndroidPreparedGameFiles gameFiles = null;
-		if (assemblyResult.isSuccess() && pendingGameLaunch) {
+		if (pendingGameLaunch) {
 			recordStartupPhase("native game file validation", "Hashing selected game files off the UI thread");
 			gameFiles = AndroidPreparedGameFiles.prepare(gameDirectory, selectedBranch, isX86Runtime());
 			recordStartupPhase("native game file validation complete", "Selected game file snapshot prepared");
 		}
+		AndroidAssemblyBootstrapper.Result assemblyResult = assemblyBootstrapper.prepare(gameFiles);
 		return assemblyResult.isSuccess()
 			? new PreparedRoute(GodotApp.class, null, pendingGameLaunch, "bootstrap_accepted", gameFiles)
 			: new PreparedRoute(NativeFallbackActivity.class, assemblyResult, pendingGameLaunch, "bootstrap_failed", null);
@@ -408,198 +401,6 @@ public class LauncherActivity extends Activity {
 			}
 		}
 		return false;
-	}
-
-	private void logSelectedBranchBeforeRouting(boolean includeExpensiveHashes) {
-		File gameDir = resolveGameDir();
-		String branch = readSelectedBranch();
-		File branchMarker = new File(gameDir, LauncherArtifactLayout.BRANCH_MARKER_FILE);
-		Log.i(TAG, "Selected Steam branch before routing: " + branch);
-		Log.i(TAG, "Selected Steam branch note before routing: " + SteamBranchInfo.selectorHelpText(branch));
-		Log.i(TAG, "Selected game version slot kind before routing: " + SteamBranchInfo.installSlotKind(branch));
-		Log.i(TAG, "Selected game version slot directory before routing: " + SteamBranchInfo.installSlotDirectory(getFilesDir(), branch).getAbsolutePath());
-		Log.i(TAG, "Resolved game directory before routing: " + gameDir.getAbsolutePath());
-		Log.i(TAG, "Selected game PCK before routing: " + describeGamePck(new File(gameDir, PCK_FILE), includeExpensiveHashes));
-		Log.i(TAG, "Steam branch marker install slot kind before routing: " + readMarkerValue(branchMarker, "Install slot kind:"));
-		Log.i(TAG, "Steam branch marker expected install slot kind before routing: " + SteamBranchInfo.installSlotKind(branch));
-		Log.i(TAG, "Steam branch marker install slot directory before routing: " + readMarkerValue(branchMarker, "Install slot directory:"));
-		Log.i(TAG, "Steam branch marker expected install slot directory before routing: " + SteamBranchInfo.installSlotDirectory(getFilesDir(), branch).getAbsolutePath());
-		Log.i(TAG, "Steam branch marker has matching install slot provenance before routing: " + hasInstallSlotProvenance(branchMarker, branch));
-		Log.i(TAG, "Steam branch marker has depot manifests before routing: " + hasDepotManifestProvenance(branchMarker));
-		Log.i(TAG, "Steam branch marker has branch integrity provenance before routing: " + hasBranchIntegrityProvenance(branchMarker));
-		Log.i(TAG, "Steam branch marker depot manifest entries before routing: " + depotManifestCount(branchMarker));
-		Log.i(TAG, "Steam branch marker ready before routing: " + isBranchMarkerReady(gameDir, branch));
-	}
-
-	private boolean isBranchMarkerReady(File gameDir, String branch) {
-		BranchInstallationState.Result installationState =
-			BranchInstallationState.inspect(getFilesDir(), branch);
-		if (!installationState.isReady()) {
-			Log.w(
-				TAG,
-				"Selected branch installation state is not ready before routing: "
-					+ installationState.summary()
-			);
-			return false;
-		}
-
-		File marker = new File(gameDir, LauncherArtifactLayout.BRANCH_MARKER_FILE);
-		if (!marker.exists() || !marker.isFile()) {
-			return "public".equalsIgnoreCase(branch);
-		}
-
-		try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(marker))) {
-			String line;
-			while ((line = reader.readLine()) != null) {
-				if (!line.regionMatches(true, 0, "Branch:", 0, "Branch:".length())) {
-					continue;
-				}
-				String markerBranch = line.substring("Branch:".length()).trim();
-				boolean ready = markerBranch.equalsIgnoreCase(branch);
-				if (!ready) {
-					Log.w(TAG, "Steam branch marker mismatch before routing: selected=" + branch + " marker=" + markerBranch);
-				}
-				return ready && ("public".equalsIgnoreCase(branch) || (hasInstallSlotProvenance(marker, branch) && hasDepotManifestProvenance(marker) && hasBranchIntegrityProvenance(marker)));
-			}
-			Log.w(TAG, "Steam branch marker has no Branch line before routing: " + marker.getAbsolutePath());
-		} catch (Exception e) {
-			Log.w(TAG, "Failed to read Steam branch marker before routing: " + marker.getAbsolutePath(), e);
-		}
-
-		return false;
-	}
-
-	private boolean hasDepotManifestProvenance(File marker) {
-		return depotManifestCount(marker) > 0;
-	}
-
-	private boolean hasBranchIntegrityProvenance(File marker) {
-		return markerHasValue(marker, "Depot manifests matching public count:")
-			&& markerHasValue(marker, "Depot manifests differing from public count:")
-			&& markerHasValue(marker, "Depot manifests without public comparison count:")
-			&& markerHasValue(marker, "Depot manifests inherited from public count:")
-			&& markerHasValue(marker, "Depot manifests missing selected branch manifest count:");
-	}
-
-	private boolean markerHasValue(File marker, String prefix) {
-		return !readMarkerValue(marker, prefix).isEmpty();
-	}
-
-	private boolean hasInstallSlotProvenance(File marker, String branch) {
-		return SteamBranchInfo.installSlotKind(branch).equalsIgnoreCase(readMarkerValue(marker, "Install slot kind:"))
-			&& normalizeMarkerPath(SteamBranchInfo.installSlotDirectory(getFilesDir(), branch).getAbsolutePath()).equalsIgnoreCase(
-				normalizeMarkerPath(readMarkerValue(marker, "Install slot directory:"))
-			);
-	}
-
-	private String readMarkerValue(File marker, String prefix) {
-		if (marker == null || !marker.exists() || !marker.isFile()) {
-			return "";
-		}
-
-		try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(marker))) {
-			String line;
-			while ((line = reader.readLine()) != null) {
-				if (line.regionMatches(true, 0, prefix, 0, prefix.length())) {
-					return line.substring(prefix.length()).trim();
-				}
-			}
-		} catch (Exception e) {
-			Log.w(TAG, "Failed to inspect Steam branch marker install slot provenance before routing: " + marker.getAbsolutePath(), e);
-		}
-
-		return "";
-	}
-
-	private String normalizeMarkerPath(String path) {
-		if (path == null || path.trim().isEmpty() || path.startsWith("<")) {
-			return "";
-		}
-
-		String normalized = path.trim().replace('\\', '/');
-		while (normalized.endsWith("/") && normalized.length() > 1) {
-			normalized = normalized.substring(0, normalized.length() - 1);
-		}
-
-		String packageName = getPackageName();
-		String dataDataRoot = "/data/data/" + packageName;
-		String dataUserRoot = "/data/user/0/" + packageName;
-		if (normalized.equals(dataDataRoot) || normalized.startsWith(dataDataRoot + "/")) {
-			normalized = dataUserRoot + normalized.substring(dataDataRoot.length());
-		}
-		return normalized;
-	}
-
-	private int depotManifestCount(File marker) {
-		if (marker == null || !marker.exists() || !marker.isFile()) {
-			return 0;
-		}
-
-		try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(marker))) {
-			int count = 0;
-			String line;
-			while ((line = reader.readLine()) != null) {
-				if (line.regionMatches(true, 0, "Depot manifest:", 0, "Depot manifest:".length())) {
-					count++;
-				}
-			}
-			return count;
-		} catch (Exception e) {
-			Log.w(TAG, "Failed to inspect Steam branch marker depot provenance before routing: " + marker.getAbsolutePath(), e);
-		}
-		return 0;
-	}
-
-	private String describeGamePck(File pckFile, boolean includeSha256) {
-		if (pckFile == null) {
-			return "<null>";
-		}
-		StringBuilder state = new StringBuilder();
-		state.append(pckFile.getAbsolutePath());
-		state.append(" exists=");
-		state.append(pckFile.exists() && pckFile.isFile());
-		if (pckFile.exists() && pckFile.isFile()) {
-			state.append(" bytes=");
-			state.append(pckFile.length());
-			if (includeSha256) {
-				state.append(" sha256=");
-				state.append(sha256Hex(pckFile));
-			} else {
-				state.append(" sha256=<skipped>");
-			}
-		}
-		return state.toString();
-	}
-
-	private String sha256Hex(File file) {
-		try (InputStream in = new FileInputStream(file)) {
-			MessageDigest digest = MessageDigest.getInstance("SHA-256");
-			byte[] buffer = new byte[65536];
-			int read;
-			while ((read = in.read(buffer)) != -1) {
-				digest.update(buffer, 0, read);
-			}
-			return bytesToHex(digest.digest());
-		} catch (Exception e) {
-			Log.w(TAG, "Failed to compute game PCK SHA-256 before routing: " + file.getAbsolutePath(), e);
-			return "<unavailable:" + e.getClass().getSimpleName() + ">";
-		}
-	}
-
-	private String bytesToHex(byte[] bytes) {
-		char[] hex = new char[bytes.length * 2];
-		final char[] alphabet = "0123456789abcdef".toCharArray();
-		for (int i = 0; i < bytes.length; i++) {
-			int value = bytes[i] & 0xff;
-			hex[i * 2] = alphabet[value >>> 4];
-			hex[i * 2 + 1] = alphabet[value & 0x0f];
-		}
-		return new String(hex);
-	}
-
-	private File resolveGameDir() {
-		String branch = readSelectedBranch();
-		return SteamBranchInfo.gameDirectory(getFilesDir(), branch);
 	}
 
 	private String readSelectedBranch() {

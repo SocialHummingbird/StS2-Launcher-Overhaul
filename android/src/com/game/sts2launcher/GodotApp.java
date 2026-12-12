@@ -175,22 +175,6 @@ public class GodotApp extends GodotActivity {
 		launcherImeController.onLauncherStartup();
 		configureRequestedOrientation(pendingGameLaunch);
 		recordStartupPhase("native game directory resolved", "branch=" + selectedBranch + "; pendingGameLaunch=" + pendingGameLaunch);
-		File branchMarker = new File(gameDir, LauncherArtifactLayout.BRANCH_MARKER_FILE);
-		Log.i(TAG, "Selected Steam branch: " + selectedBranch);
-		Log.i(TAG, "Selected Steam branch note: " + SteamBranchInfo.selectorHelpText(selectedBranch));
-		Log.i(TAG, "Selected game version slot kind: " + SteamBranchInfo.installSlotKind(selectedBranch));
-		Log.i(TAG, "Selected game version slot directory: " + SteamBranchInfo.installSlotDirectory(getFilesDir(), selectedBranch).getAbsolutePath());
-		Log.i(TAG, "Resolved game directory: " + gameDir);
-		Log.i(TAG, "Selected game PCK before Godot init: " + describeGamePck(new File(gameDir, PCK_FILE), false));
-		Log.i(TAG, "Steam branch marker install slot kind: " + readMarkerValue(branchMarker, "Install slot kind:"));
-		Log.i(TAG, "Steam branch marker expected install slot kind: " + SteamBranchInfo.installSlotKind(selectedBranch));
-		Log.i(TAG, "Steam branch marker install slot directory: " + readMarkerValue(branchMarker, "Install slot directory:"));
-		Log.i(TAG, "Steam branch marker expected install slot directory: " + SteamBranchInfo.installSlotDirectory(getFilesDir(), selectedBranch).getAbsolutePath());
-		Log.i(TAG, "Steam branch marker has matching install slot provenance: " + hasInstallSlotProvenance(branchMarker, selectedBranch));
-		Log.i(TAG, "Steam branch marker has depot manifests: " + hasDepotManifestProvenance(branchMarker));
-		Log.i(TAG, "Steam branch marker has branch integrity provenance: " + hasBranchIntegrityProvenance(branchMarker));
-		Log.i(TAG, "Steam branch marker depot manifest entries: " + depotManifestCount(branchMarker));
-		Log.i(TAG, "Steam branch marker ready: " + isBranchMarkerReady(selectedBranch));
 		configureTempDirectory();
 		configureMonoForEmulator();
 		cleanupStaleHttpResponseFiles();
@@ -938,27 +922,13 @@ public class GodotApp extends GodotActivity {
 		File pckFile = new File(gameDir, PCK_FILE);
 		String selectedBranch = readSelectedBranch();
 		boolean pendingGameLaunch = hasPendingGameLaunchRequest();
-		File branchMarker = new File(gameDir, LauncherArtifactLayout.BRANCH_MARKER_FILE);
-		Log.i(TAG, "Selected Steam branch for startup: " + selectedBranch);
-		Log.i(TAG, "Selected Steam branch note for startup: " + SteamBranchInfo.selectorHelpText(selectedBranch));
-		Log.i(TAG, "Selected game version slot kind for startup: " + SteamBranchInfo.installSlotKind(selectedBranch));
-		Log.i(TAG, "Selected game version slot directory for startup: " + SteamBranchInfo.installSlotDirectory(getFilesDir(), selectedBranch).getAbsolutePath());
-		Log.i(TAG, "Resolved startup game directory: " + gameDir);
-		Log.i(TAG, "Selected game PCK for startup: " + describeGamePck(pckFile, false));
-		Log.i(TAG, "Steam branch marker install slot kind for startup: " + readMarkerValue(branchMarker, "Install slot kind:"));
-		Log.i(TAG, "Steam branch marker expected install slot kind for startup: " + SteamBranchInfo.installSlotKind(selectedBranch));
-		Log.i(TAG, "Steam branch marker install slot directory for startup: " + readMarkerValue(branchMarker, "Install slot directory:"));
-		Log.i(TAG, "Steam branch marker expected install slot directory for startup: " + SteamBranchInfo.installSlotDirectory(getFilesDir(), selectedBranch).getAbsolutePath());
-		Log.i(TAG, "Steam branch marker has matching install slot provenance for startup: " + hasInstallSlotProvenance(branchMarker, selectedBranch));
-		Log.i(TAG, "Steam branch marker has depot manifests for startup: " + hasDepotManifestProvenance(branchMarker));
-		Log.i(TAG, "Steam branch marker has branch integrity provenance for startup: " + hasBranchIntegrityProvenance(branchMarker));
-		Log.i(TAG, "Steam branch marker depot manifest entries for startup: " + depotManifestCount(branchMarker));
 		boolean branchMarkerReady = isBranchMarkerReady(selectedBranch);
 		boolean gamePckReady = pendingGameLaunch && isGamePckReady();
-		Log.i(TAG, "Steam branch marker ready for startup: " + branchMarkerReady);
 		boolean gameLaunchRequested = branchMarkerReady && gamePckReady && consumeGameLaunchRequest();
 		boolean runtimeSlotReady = gameLaunchRequested && isRuntimeSlotEvidenceReadyForLaunch(selectedBranch);
-		Log.i(TAG, "Runtime slot evidence ready for startup: " + runtimeSlotReady);
+		Log.i(TAG, "Startup branch=" + selectedBranch + " directory=" + gameDir
+			+ " pending=" + pendingGameLaunch + " markerReady=" + branchMarkerReady
+			+ " pckReady=" + gamePckReady + " runtimeReady=" + runtimeSlotReady);
 		boolean launchRequested = gameLaunchRequested && runtimeSlotReady;
 		if (launcherImeController != null) {
 			launcherImeController.setLauncherUiActive(
@@ -1457,7 +1427,7 @@ public class GodotApp extends GodotActivity {
 				true,
 				this::recordStartupPhase
 			);
-		AndroidAssemblyBootstrapper.Result result = bootstrapper.prepare();
+		AndroidAssemblyBootstrapper.Result result = bootstrapper.prepare(null);
 		if (!result.isSuccess()) {
 			return result.message() + "\n\n" + result.diagnostics();
 		}
@@ -3119,46 +3089,6 @@ public class GodotApp extends GodotActivity {
 		} catch (Exception e) {
 			Log.e(TAG, "File SHA-256 bridge failed", e);
 			return null;
-		}
-	}
-
-	private static String describeGamePck(File pckFile) {
-		return describeGamePck(pckFile, true);
-	}
-
-	private static String describeGamePck(File pckFile, boolean includeSha256) {
-		if (pckFile == null) {
-			return "<null>";
-		}
-		StringBuilder state = new StringBuilder();
-		state.append(pckFile.getAbsolutePath());
-		state.append(" exists=");
-		state.append(pckFile.exists() && pckFile.isFile());
-		if (pckFile.exists() && pckFile.isFile()) {
-			state.append(" bytes=");
-			state.append(pckFile.length());
-			if (includeSha256) {
-				state.append(" sha256=");
-				state.append(sha256Hex(pckFile));
-			} else {
-				state.append(" sha256=<skipped>");
-			}
-		}
-		return state.toString();
-	}
-
-	private static String sha256Hex(File file) {
-		try (InputStream in = new FileInputStream(file)) {
-			MessageDigest digest = MessageDigest.getInstance("SHA-256");
-			byte[] buffer = new byte[65536];
-			int read;
-			while ((read = in.read(buffer)) != -1) {
-				digest.update(buffer, 0, read);
-			}
-			return bytesToHex(digest.digest());
-		} catch (Exception e) {
-			Log.w(TAG, "Failed to compute game PCK SHA-256: " + file.getAbsolutePath(), e);
-			return "<unavailable:" + e.getClass().getSimpleName() + ">";
 		}
 	}
 
