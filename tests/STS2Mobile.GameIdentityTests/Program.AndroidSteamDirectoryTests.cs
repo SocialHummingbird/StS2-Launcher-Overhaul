@@ -8,11 +8,18 @@ using SteamKit2;
 using SteamKit2.Discovery;
 using STS2Mobile.Launcher;
 using STS2Mobile.Steam;
+using CdnClient = SteamKit2.CDN.Client;
 
 namespace STS2Mobile.GameIdentityTests;
 
 internal static partial class Program
 {
+    private static void AndroidSteamCdnAllowsBufferedResponses()
+    {
+        using var directory = new SteamDirectoryFixture(HttpStatusCode.OK, "netfilter");
+        Equal(TimeSpan.FromSeconds(60), CdnClient.RequestTimeout, "Android must allow time to buffer the entire CDN response.");
+    }
+
     private static void AndroidSteamDirectoryRequestsTcpServers()
     {
         using var directory = new SteamDirectoryFixture(HttpStatusCode.OK, "netfilter");
@@ -64,6 +71,7 @@ internal static partial class Program
 
     private sealed class SteamDirectoryFixture : HttpMessageHandler
     {
+        private readonly TimeSpan _previousRequestTimeout = CdnClient.RequestTimeout;
         private readonly HttpStatusCode _primaryStatus;
         private readonly string _type;
         private readonly int _result;
@@ -78,6 +86,12 @@ internal static partial class Program
 
         internal int Requests { get; private set; }
         internal SteamConfiguration Config { get; }
+
+        protected override void Dispose(bool disposing)
+        {
+            CdnClient.RequestTimeout = _previousRequestTimeout;
+            base.Dispose(disposing);
+        }
 
         internal ServerRecord? GetCandidate() => Config.ServerList
             .GetNextServerCandidateAsync(Config.ProtocolTypes).GetAwaiter().GetResult();

@@ -24,6 +24,7 @@ internal static partial class Program
 
         var tests = new (string Name, Action Run)[]
         {
+            ("Android Steam CDN allows 60 seconds for buffered responses", AndroidSteamCdnAllowsBufferedResponses),
             ("Android Steam directory requests TCP servers", AndroidSteamDirectoryRequestsTcpServers),
             ("Android Steam directory recovers from HTTP 500", AndroidSteamDirectoryRecoversFromServerError),
             ("Android Steam directory recovers from WebSocket-only results", AndroidSteamDirectoryRecoversFromWebSocketsOnly),

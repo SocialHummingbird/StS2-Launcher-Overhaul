@@ -46,12 +46,16 @@ internal static partial class SteamConnectionConfigurationFactory
     }
 
     internal static SteamConfiguration CreateAndroid(HttpClientFactory createClient)
-        => SteamConfiguration.Create(builder => builder
+    {
+        // The Java bridge buffers the entire body before SteamKit receives the headers.
+        SteamKit2.CDN.Client.RequestTimeout = SteamKit2.CDN.Client.ResponseBodyTimeout;
+        return SteamConfiguration.Create(builder => builder
             .WithProtocolTypes(AndroidProtocolTypes)
             .WithHttpClientFactory(createClient)
             .WithDirectoryFetch(false)
             .WithServerListProvider(new AndroidSteamDirectory(createClient))
             .WithMachineInfoProvider(AndroidMachineInfo));
+    }
 
     private static void LogAndroidProtocolConfigurationOnce()
     {
