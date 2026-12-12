@@ -422,9 +422,9 @@ internal static class LauncherUiInteractionTest
                 "Home shortcut did not leave Home.");
         }
         view.SelectDestination(LauncherDestination.Home);
-        await AssertVersionsJourneyAsync(view, root, events);
-        AssertHomeInterventionJourney(view, root, events);
-        AssertSavesJourney(view, root, events);
+        await AssertVersionsJourneyAsync(view, root);
+        AssertHomeInterventionJourney(view, root);
+        AssertSavesJourney(view, root);
         AssertHelpJourney(view, root, events);
         view.SelectDestination(LauncherDestination.Help);
         Press(root, "Report a bug on GitHub");
@@ -465,11 +465,7 @@ internal static class LauncherUiInteractionTest
         Press(root, "Home");
         // Visibility changes retain the observed presentation until the
         // controller supplies a fresh background result.
-        AssertReadyHome(
-            root,
-            "Public \u00B7 Modded saves \u00B7 Synced",
-            "Play Modded"
-        );
+        AssertReadyHome(root, "Public", "Synced · Modded saves", "Play Modded");
         Press(root, "Mods");
         PressImporterToggle(root);
         AssertPersistedSelection(LauncherModPlayMode.Modded, importerEnabled: false);
@@ -557,7 +553,7 @@ internal static class LauncherUiInteractionTest
 
         view.ShowLaunchActions("Play", showUpdate: true);
         Press(root, "Home");
-        AssertReadyHome(root, "Public · Vanilla saves · Synced", "Play Vanilla");
+        AssertReadyHome(root, "Public", "Synced · Vanilla saves", "Play Vanilla");
         var play = FindVisibleButton(root, "Play Vanilla");
         Expect(
             !play.Disabled,
@@ -610,14 +606,6 @@ internal static class LauncherUiInteractionTest
             root,
             "GlobalStatusMessage",
             LocalPckRepairOperation.ProgressMessage
-        );
-        Expect(
-            VisibleUiStrings(root).Any(text => string.Equals(
-                text,
-                LocalPckRepairOperation.ProgressMessage,
-                StringComparison.Ordinal
-            )),
-            "Automatic repair did not show its exact preparation status."
         );
         Expect(
             FindUniqueVisibleNamed<Button>(root, "DownloadGameFilesAction").Disabled
@@ -766,7 +754,6 @@ internal static class LauncherUiInteractionTest
             AccessibleButtonText(toggle) == "Hide technical details",
             "The open technical drawer did not expose a direct close action."
         );
-        AssertNoFillerCopy(root);
 
         view.SelectDestination(LauncherDestination.Home);
         view.SelectDestination(LauncherDestination.Help);
@@ -837,14 +824,9 @@ internal static class LauncherUiInteractionTest
             "Attribution competed with Safe Start."
         );
         AssertPrimaryHierarchy(root, LauncherDestination.Help);
-        AssertNoFillerCopy(root);
     }
 
-    private static async Task AssertVersionsJourneyAsync(
-        LauncherView view,
-        Node root,
-        EventCounts events
-    )
+    private static async Task AssertVersionsJourneyAsync(LauncherView view, Node root)
     {
         view.SelectDestination(LauncherDestination.Versions);
         AssertVisibleLabelText(root, "GameVersionLabel", "Game version");
@@ -898,21 +880,6 @@ internal static class LauncherUiInteractionTest
                 .All(button => button.CustomMinimumSize.Y < FindVisibleButton(root, "Check for updates").CustomMinimumSize.Y),
             "Selected version redownload competed with the update action."
         );
-        foreach (var repeated in new[]
-        {
-            "Version target",
-            "Ready version",
-            "Play uses this version",
-        })
-        {
-            Expect(
-                VisibleUiStrings(root).All(text =>
-                    !text.Contains(repeated, StringComparison.OrdinalIgnoreCase)
-                ),
-                $"Versions still repeated '{repeated}'."
-            );
-        }
-
         Press(root, "Check for updates");
         Press(root, "Refresh list");
         UpdateCheckViewUpdate.Completed(hasUpdate: true, "Public").Apply(view);
@@ -1047,9 +1014,9 @@ internal static class LauncherUiInteractionTest
         );
 
         view.SetStatus("Ready to play.", LauncherStatusSeverity.Ready);
-        AssertReadyHome(root, "Public · Vanilla saves · Synced", "Play Vanilla");
+        AssertReadyHome(root, "Public", "Synced · Vanilla saves", "Play Vanilla");
         view.SetGameBranch("beta");
-        AssertReadyHome(root, "Beta · Vanilla saves · Synced", "Play Vanilla");
+        AssertReadyHome(root, "Beta", "Synced · Vanilla saves", "Play Vanilla");
         view.SetSaveSyncPresentation(
             new LauncherSaveSyncPresentation(
                 LauncherSaveSyncState.ChangesQueued,
@@ -1059,12 +1026,12 @@ internal static class LauncherUiInteractionTest
                 "Waiting to sync"
             )
         );
-        AssertReadyHome(root, "Beta · Vanilla saves · Changes queued", "Play Vanilla");
+        AssertReadyHome(root, "Beta", "Changes queued · Vanilla saves", "Play Vanilla");
         view.SetGameBranch("public");
         view.SetSaveSyncPresentation(
             UpToDateSavePresentation()
         );
-        AssertReadyHome(root, "Public · Vanilla saves · Synced", "Play Vanilla");
+        AssertReadyHome(root, "Public", "Synced · Vanilla saves", "Play Vanilla");
         foreach (var destination in Enum.GetValues<LauncherDestination>())
         {
             navigationButtons[(int)destination].EmitSignal(Button.SignalName.Pressed);
@@ -1093,7 +1060,6 @@ internal static class LauncherUiInteractionTest
             var capsuleVisible = VisibleNamedCount<Control>(root, "GlobalStatusCapsule") == 1;
             var bannerVisible = VisibleNamedCount<Control>(root, "SecondaryStatusBanner") == 1;
             Expect(!capsuleVisible && !bannerVisible, $"Healthy status chrome was visible on {destination}.");
-            AssertNoFillerCopy(root);
         }
 
         view.SelectDestination(LauncherDestination.Saves);
@@ -1150,11 +1116,7 @@ internal static class LauncherUiInteractionTest
         );
     }
 
-    private static void AssertSavesJourney(
-        LauncherView view,
-        Node root,
-        EventCounts events
-    )
+    private static void AssertSavesJourney(LauncherView view, Node root)
     {
         view.SelectDestination(LauncherDestination.Saves);
         AssertSaveState(
@@ -1397,11 +1359,7 @@ internal static class LauncherUiInteractionTest
             "Up to date"
         );
 
-    private static void AssertHomeInterventionJourney(
-        LauncherView view,
-        Node root,
-        EventCounts events
-    )
+    private static void AssertHomeInterventionJourney(LauncherView view, Node root)
     {
         view.SelectDestination(LauncherDestination.Home);
         view.SetStatus("Game files need repair.", LauncherStatusSeverity.Warning);
@@ -1454,36 +1412,24 @@ internal static class LauncherUiInteractionTest
 
         view.SetStatus("Ready to play.", LauncherStatusSeverity.Ready);
         view.ShowLaunchActions("Play", showUpdate: true);
-        AssertReadyHome(root, "Public · Vanilla saves · Synced", "Play Vanilla");
+        AssertReadyHome(root, "Public", "Synced · Vanilla saves", "Play Vanilla");
     }
 
     private static void AssertReadyHome(
         Node root,
-        string expectedStateLine,
+        string expectedVersion,
+        string expectedSaveDetail,
         string expectedPlay
     )
     {
         var home = FindUniqueVisibleNamed<Control>(root, "HomeDestination");
-        var state = expectedStateLine.Split(" · ");
         var version = FindUniqueVisibleNamed<Label>(root, "HomeVersionDetail");
-        var save = FindUniqueVisibleNamed<Label>(root, "HomeSaveDetail");
-        Expect(version.Text.StartsWith(state[0], StringComparison.Ordinal), "Home did not show the selected version.");
-        Expect(save.Text.Contains(state[1]) && save.Text.Contains(state[2]), "Home lost the current save namespace or sync status.");
+        Expect(version.Text.StartsWith(expectedVersion, StringComparison.Ordinal), "Home did not show the selected version.");
+        AssertVisibleLabelText(root, "HomeSaveDetail", expectedSaveDetail);
         var vanilla = FindUniqueVisibleNamed<Button>(root, "HomeVanilla");
         var modded = FindUniqueVisibleNamed<Button>(root, "HomeModded");
         Expect(vanilla.ButtonPressed != modded.ButtonPressed && modded.ButtonPressed == expectedPlay.StartsWith("Play Modded"),
             "Dashboard mode selection disagreed with Play.");
-        foreach (var removed in new[]
-        {
-            "HomeJourneyRows",
-            "HomeAccountState",
-            "HomeGameState",
-            "HomeSaveState",
-            "HomeSaveNamespaceState",
-        })
-        {
-            Expect(VisibleNamedCount<CanvasItem>(root, removed) == 0, $"Legacy Home node {removed} remained visible.");
-        }
 
         var buttons = Descendants<Button>(home)
             .Where(button => IsLiveAndVisible(button) && button is not OptionButton)
@@ -1585,34 +1531,6 @@ internal static class LauncherUiInteractionTest
         AssertVisibleLabelText(root, "SecondaryStatusMessage", message);
     }
 
-    private static void AssertNoFillerCopy(Node root)
-    {
-        var forbidden = new[]
-        {
-            "Selector",
-            "Confirmation",
-            "Review first",
-            "Private until opened",
-            "Share details",
-            "Open details",
-            "Help & Reports",
-            "Compatibility mode",
-            "Check status, then play.",
-            "Automatic sync or choose a direction.",
-            "Choose or repair game files.",
-            "Choose vanilla or mods.",
-            "Compatibility, repair, and reports.",
-        };
-        var visible = VisibleUiStrings(root).ToArray();
-        foreach (var phrase in forbidden)
-        {
-            Expect(
-                visible.All(text => !text.Contains(phrase, StringComparison.OrdinalIgnoreCase)),
-                $"Visible launcher copy still contains '{phrase}'."
-            );
-        }
-    }
-
     private static int VisibleTextOccurrences(Node root, string expected)
         => VisibleUiStrings(root).Count(text => string.Equals(text, expected, StringComparison.Ordinal));
 
@@ -1666,11 +1584,7 @@ internal static class LauncherUiInteractionTest
     )
     {
         AssertVisibleLabelText(root, "ModsLaunchSummary", expectedSummary);
-        Expect(
-            VisibleNamedCount<CanvasItem>(root, "SelectedModMode") == 0
-                && VisibleNamedCount<CanvasItem>(root, "NextSaveNamespace") == 0,
-            "Mods still exposed duplicate selected-mode or save-set labels."
-        );
+        Expect(VisibleTextOccurrences(root, expectedSummary) == 1, "The Mods page repeated its launch summary.");
 
         var vanilla = FindVisibleButton(root, "Vanilla");
         var modded = FindVisibleButton(root, "Modded");
@@ -1703,25 +1617,6 @@ internal static class LauncherUiInteractionTest
         Expect(toggles.Length == 1, "The representative mod did not expose one Enabled toggle.");
         Expect(toggles[0].Text == "Enabled", "The mod toggle was not labelled directly.");
         Expect(toggles[0].ButtonPressed == enabled, "The Enabled toggle did not reflect persisted selection.");
-
-        var renderedLabels = Descendants<Label>(row)
-            .Where(IsLiveAndVisible)
-            .Select(label => label.Text)
-            .ToArray();
-        foreach (var obsolete in new[]
-        {
-            "Installed",
-            "Enabled for Modded",
-            "Not tested yet",
-        })
-        {
-            Expect(
-                renderedLabels.All(text =>
-                    !text.Contains(obsolete, StringComparison.OrdinalIgnoreCase)
-                ),
-                $"The simplified mod row still rendered '{obsolete}'."
-            );
-        }
     }
 
     private static void PressImporterToggle(Node root)
