@@ -154,7 +154,7 @@ internal static partial class Program
         var target = f.Manifest(1, ("archive", new[] { "aaaa", "bbbb", "cccc" }));
         using var cancellation = new CancellationTokenSource();
         f.OnProgress = p => { if (p.DownloadedBytes >= 4) cancellation.Cancel(); };
-        ExpectChunkFailure<OperationCanceledException>(() => f.Run(target, workers: 1, ct: cancellation.Token));
+        Throws<OperationCanceledException>(() => f.Run(target, workers: 1, ct: cancellation.Token));
         Equal("original", File.ReadAllText(Path.Combine(f.InstallRoot, "archive")), "Pause must not replace installed files.");
         True(File.Exists(f.StagePath(1, "archive")), "Verified partial content must remain after pause.");
         var firstRequests = f.Requests.Count;
@@ -220,7 +220,7 @@ internal static partial class Program
         failureStarted.Task.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
         True(!run.IsCompleted, "A failed worker cannot close streams while another request is outstanding.");
         release.TrySetResult(true);
-        ExpectChunkFailure<IOException>(() => run.GetAwaiter().GetResult());
+        Throws<IOException>(() => run.GetAwaiter().GetResult());
         f.Requests.Clear();
         f.FetchOverride = null;
         f.Run(target);
@@ -249,7 +249,7 @@ internal static partial class Program
         var blockingPath = Path.GetDirectoryName(f.StagePath(1, "nested/archive"))!;
         Directory.CreateDirectory(Path.GetDirectoryName(blockingPath)!);
         File.WriteAllText(blockingPath, "blocked staging directory");
-        ExpectChunkFailure<IOException>(() => f.Run(target));
+        Throws<IOException>(() => f.Run(target));
         Equal("original", File.ReadAllText(installed), "A staging filesystem error must not mutate the installed file.");
         Equal(0, f.Requests.Count, "Unwritable staging must fail before consuming transfer payload.");
         True(DepotDownloadStaging.HasPending(f.StateRoot), "The pending manifest must survive the filesystem failure.");
@@ -290,18 +290,26 @@ internal static partial class Program
 
     private static void ChunkTransferRetargetsPartialContent()
     {
-        using var f = new ChunkFixture();
-        var first = f.Manifest(1, ("archive", new[] { "aaaa", "bbbb", "cccc" }));
-        f.FetchOverride = (chunk, buffer, ct) => chunk.Offset == 8
-            ? Task.FromException<int>(new IOException("Fixture connection lost"))
-            : Task.FromResult(f.CopyChunk(chunk, buffer));
-        ExpectChunkFailure<IOException>(() => f.Run(first, workers: 1));
-        f.Requests.Clear();
-        f.FetchOverride = null;
-        var next = f.Manifest(2, ("archive", new[] { "bbbb", "xxxx", "aaaa" }));
-        f.Run(next);
-        Equal(1, f.Requests.Count, "A new target must reuse matching chunks from the interrupted generation.");
-        Equal("bbbbxxxxaaaa", File.ReadAllText(Path.Combine(f.InstallRoot, "archive")), "Retargeting must use target offsets.");
+        foreach (var (firstName, firstPath, nextName, nextPath) in new[]
+        {
+            ("archive", "archive", "archive", "archive"),
+            ("old\\archive\0", "old/archive", "new\\archive\0", "new/archive"),
+        })
+        {
+            using var f = new ChunkFixture();
+            var first = f.Manifest(1, (firstName, new[] { "aaaa", "bbbb", "cccc" }));
+            f.FetchOverride = (chunk, buffer, _) => chunk.Offset == 8
+                ? Task.FromException<int>(new IOException("Fixture connection lost"))
+                : Task.FromResult(f.CopyChunk(chunk, buffer));
+            Throws<IOException>(() => f.Run(first, workers: 1));
+            True(File.Exists(f.StagePath(1, firstPath)), $"Interrupted transfer lost staging for {firstPath}.");
+
+            f.Requests.Clear();
+            f.FetchOverride = null;
+            f.Run(f.Manifest(2, (nextName, new[] { "bbbb", "xxxx", "aaaa" })));
+            Equal(1, f.Requests.Count, $"The new manifest should reuse both matching chunks from {firstPath}.");
+            Equal("bbbbxxxxaaaa", File.ReadAllText(Path.Combine(f.InstallRoot, nextPath)), $"Wrong offsets in {nextPath}.");
+        }
     }
 
     private static void ChunkTransferDoesNotPromoteFailedVerification()
@@ -311,7 +319,7 @@ internal static partial class Program
         File.WriteAllText(Path.Combine(f.InstallRoot, "first"), "first-original");
         var target = f.Manifest(1, ("first", new[] { "cccc" }), ("archive", new[] { "aaaa", "bbbb" }));
         target.Files![1].FileHash = SHA1.HashData(Encoding.UTF8.GetBytes("different"));
-        ExpectChunkFailure<IOException>(() => f.Run(target));
+        Throws<IOException>(() => f.Run(target));
         Equal("first-original", File.ReadAllText(Path.Combine(f.InstallRoot, "first")), "A verified first file must not be promoted before the later file verifies.");
         Equal("original", File.ReadAllText(Path.Combine(f.InstallRoot, "archive")), "Failed final verification must leave the old installation intact.");
         True(File.Exists(f.StagePath(1, "archive")), "Failure must retain recoverable staging.");
@@ -323,39 +331,38 @@ internal static partial class Program
         File.WriteAllText(Path.Combine(f.InstallRoot, "archive"), "original");
         var target = f.Manifest(1, ("archive", new[] { "aaaa", "bbbb" }));
         var transfer = f.Transfer(target, ensureSpace: _ => throw new IOException("Fixture disk full"));
-        ExpectChunkFailure<IOException>(() => transfer.RunAsync(CancellationToken.None).GetAwaiter().GetResult());
+        Throws<IOException>(() => transfer.RunAsync(CancellationToken.None).GetAwaiter().GetResult());
         Equal(0, f.Requests.Count, "Insufficient staging space must stop before network requests.");
         Equal("original", File.ReadAllText(Path.Combine(f.InstallRoot, "archive")), "Space failure must preserve installed content.");
     }
 
-    private static void ChunkTransferRejectsEscapingPaths()
-    {
-        using var f = new ChunkFixture();
-        var target = f.Manifest(1, ("../outside", new[] { "aaaa" }));
-        ExpectChunkFailure<IOException>(() => f.Run(target));
-        True(!File.Exists(Path.Combine(f.Root, "outside")), "A manifest must not escape the installation root.");
-    }
-
     private static void ChunkTransferRepairsCorruptStagedRange()
     {
-        using var f = new ChunkFixture();
-        var target = f.Manifest(1, ("archive", new[] { "aaaa", "bbbb", "cccc" }));
-        var path = f.StagePath(1, "archive");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, "aaaaBAD!cccc");
-        f.Run(target);
-        Equal(1, f.Requests.Count, "Only the corrupt staged range should be fetched.");
-        Equal(8L, f.LastProgress.ResumedBytes, "Valid staged ranges must survive corruption elsewhere.");
+        foreach (var (name, path) in new[] { ("archive", "archive"), ("nested\\archive\0", "nested/archive") })
+        {
+            using var f = new ChunkFixture();
+            var staged = f.StagePath(1, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
+            File.WriteAllText(staged, "aaaaBAD!cccc");
+            f.Run(f.Manifest(1, (name, new[] { "aaaa", "bbbb", "cccc" })));
+            Equal(1, f.Requests.Count, $"Only the corrupt range of {path} should be fetched.");
+            Equal(8L, f.LastProgress.ResumedBytes, $"Only verified ranges in {path} count as resumed.");
+            Equal("aaaabbbbcccc", File.ReadAllText(Path.Combine(f.InstallRoot, path)), $"Corrupt content promoted for {path}.");
+        }
     }
 
     private static void ChunkTransferSalvagesLegacyPartial()
     {
-        using var f = new ChunkFixture();
-        var target = f.Manifest(1, ("archive", new[] { "aaaa", "bbbb" }));
-        File.WriteAllText(Path.Combine(f.InstallRoot, "archive.downloading"), "aaaa");
-        f.Run(target);
-        Equal(1, f.Requests.Count, "A legacy partial must supply only ranges that pass target SHA-1 verification.");
-        Equal("aaaabbbb", File.ReadAllText(Path.Combine(f.InstallRoot, "archive")), "Legacy content must reconstruct a verified file.");
+        foreach (var (name, path) in new[] { ("archive", "archive"), ("nested\\archive\0", "nested/archive") })
+        {
+            using var f = new ChunkFixture();
+            var installed = Path.Combine(f.InstallRoot, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(installed)!);
+            File.WriteAllText(installed + ".downloading", "aaaa");
+            f.Run(f.Manifest(1, (name, new[] { "aaaa", "bbbb" })));
+            Equal(1, f.Requests.Count, $"The verified legacy range of {path} should be reused.");
+            Equal("aaaabbbb", File.ReadAllText(installed), $"Legacy recovery failed for {path}.");
+        }
     }
 
     private static void ChunkTransferRecoversInterruptedPromotion()
@@ -364,7 +371,7 @@ internal static partial class Program
         var target = f.Manifest(1, ("one", new[] { "aaaa" }), ("two", new[] { "bbbb" }));
         var commits = 0;
         var transfer = f.Transfer(target, beforePromote: () => { if (++commits == 2) throw new IOException("Fixture interrupted commit"); });
-        ExpectChunkFailure<IOException>(() => transfer.RunAsync(CancellationToken.None).GetAwaiter().GetResult());
+        Throws<IOException>(() => transfer.RunAsync(CancellationToken.None).GetAwaiter().GetResult());
         True(File.Exists(Path.Combine(f.InstallRoot, "one")), "The first complete file should already be committed.");
         True(!File.Exists(Path.Combine(f.InstallRoot, "two")), "The second file must remain in staging.");
         f.Requests.Clear();
@@ -394,7 +401,7 @@ internal static partial class Program
             var transfer = f.Transfer(target, beforePromote: commit);
             if (invalidReplacement)
             {
-                ExpectChunkFailure<IOException>(() => transfer.RunAsync(CancellationToken.None).GetAwaiter().GetResult());
+                Throws<IOException>(() => transfer.RunAsync(CancellationToken.None).GetAwaiter().GetResult());
                 Equal(0, deletions, "A later failed file hash must prevent all obsolete cleanup and promotion.");
                 Equal("old!", File.ReadAllText(oldPath), "Failed verification must preserve the old file.");
             }
@@ -413,13 +420,6 @@ internal static partial class Program
         deletionOnly.Transfer(deletionOnly.Manifest(3), beforePromote: finish).RunAsync(CancellationToken.None).GetAwaiter().GetResult();
         finish();
         True(!File.Exists(obsolete), "A deletion-only depot update must still execute its verified commit.");
-    }
-
-    private static void ExpectChunkFailure<T>(Action run) where T : Exception
-    {
-        try { run(); }
-        catch (T) { return; }
-        throw new Exception($"Expected {typeof(T).Name}.");
     }
 
     private sealed class ChunkFixture : IDisposable

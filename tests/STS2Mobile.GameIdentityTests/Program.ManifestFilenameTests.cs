@@ -34,7 +34,7 @@ internal static partial class Program
         var target = f.Manifest(1, ("nested\\archive\0", new[] { "aaaa", "bbbb", "cccc" }));
         using var cancellation = new CancellationTokenSource();
         f.OnProgress = progress => { if (progress.DownloadedBytes >= 4) cancellation.Cancel(); };
-        ExpectChunkFailure<OperationCanceledException>(() => f.Run(target, workers: 1, ct: cancellation.Token));
+        Throws<OperationCanceledException>(() => f.Run(target, workers: 1, ct: cancellation.Token));
         var staged = f.StagePath(1, "nested/archive");
         True(File.Exists(staged), "Normalisation must happen before adding the .downloading suffix.");
         True(!File.Exists(Path.Combine(Path.GetDirectoryName(staged)!, "archive")), "Staging must not lose its partial-file suffix.");
@@ -72,47 +72,6 @@ internal static partial class Program
             }
     }
 
-    private static void ChunkTransferNulNamesReuseSupersededPartials()
-    {
-        using var f = new ChunkFixture();
-        var first = f.Manifest(1, ("old\\archive\0", new[] { "aaaa", "bbbb", "cccc" }));
-        f.FetchOverride = (chunk, buffer, _) => chunk.Offset == 8
-            ? Task.FromException<int>(new IOException("Fixture connection lost"))
-            : Task.FromResult(f.CopyChunk(chunk, buffer));
-        ExpectChunkFailure<IOException>(() => f.Run(first, workers: 1));
-        True(File.Exists(f.StagePath(1, "old/archive")), "Interrupted padded-name content must survive in the existing staging layout.");
-        f.Requests.Clear();
-        f.FetchOverride = null;
-        var next = f.Manifest(2, ("new\\archive\0", new[] { "bbbb", "xxxx", "aaaa" }));
-        f.Run(next);
-        Equal(1, f.Requests.Count, "A changed manifest must reuse moved ranges from padded-name partials.");
-        Equal("bbbbxxxxaaaa", File.ReadAllText(Path.Combine(f.InstallRoot, "new", "archive")), "Retargeted partial bytes differ.");
-    }
-
-    private static void ChunkTransferNulNamesSalvageLegacyPartials()
-    {
-        using var f = new ChunkFixture();
-        Directory.CreateDirectory(Path.Combine(f.InstallRoot, "nested"));
-        File.WriteAllText(Path.Combine(f.InstallRoot, "nested", "archive.downloading"), "aaaa");
-        var target = f.Manifest(1, ("nested\\archive\0", new[] { "aaaa", "bbbb" }));
-        f.Run(target);
-        Equal(1, f.Requests.Count, "The legacy partial suffix must survive filename normalisation.");
-        Equal("aaaabbbb", File.ReadAllText(Path.Combine(f.InstallRoot, "nested", "archive")), "Legacy padded-name recovery failed.");
-    }
-
-    private static void ChunkTransferNulNamesRejectCorruptStaging()
-    {
-        using var f = new ChunkFixture();
-        var staged = f.StagePath(1, "nested/archive");
-        Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
-        File.WriteAllText(staged, "aaaaBAD!cccc");
-        var target = f.Manifest(1, ("nested\\archive\0", new[] { "aaaa", "bbbb", "cccc" }));
-        f.Run(target);
-        Equal(1, f.Requests.Count, "Padded-name staging must still reject a corrupt range.");
-        Equal(8L, f.LastProgress.ResumedBytes, "Only the two verified staged ranges may count as resumed.");
-        Equal("aaaabbbbcccc", File.ReadAllText(Path.Combine(f.InstallRoot, "nested", "archive")), "Corrupt staging must be repaired before promotion.");
-    }
-
     private static void ChunkTransferNulNamesRetainPreparedPck()
     {
         using var install = GameInstallFixture.Create();
@@ -139,6 +98,7 @@ internal static partial class Program
     {
         foreach (var names in new[]
         {
+            new[] { "../outside", "archive" },
             new[] { "\0padding", "archive" }, new[] { "../outside\0", "archive" },
             new[] { "/outside\0", "archive" }, new[] { "nested\\..\\..\\outside\0", "archive" },
             new[] { "archive\0ignored", "archive" }, new[] { "nested\\archive\0", "nested/archive\0\0" },
@@ -147,7 +107,7 @@ internal static partial class Program
             using var f = new ChunkFixture();
             File.WriteAllText(Path.Combine(f.InstallRoot, "archive"), "original");
             var target = f.Manifest(1, (names[0], new[] { "aaaa" }), (names[1], new[] { "bbbb" }));
-            ExpectChunkFailure<IOException>(() => f.Run(target));
+            Throws<IOException>(() => f.Run(target));
             Equal(0, f.Requests.Count, "Invalid or colliding normalised names must fail before fetching content.");
             Equal("original", File.ReadAllText(Path.Combine(f.InstallRoot, "archive")), "Path validation failure must preserve the installed file.");
             True(!File.Exists(Path.Combine(f.Root, "outside")), "Normalised traversal must not escape its root.");
