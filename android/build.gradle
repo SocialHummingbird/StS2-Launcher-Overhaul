@@ -174,10 +174,10 @@ android {
                 storePassword getReleaseKeystorePassword()
                 keyAlias getReleaseKeyAlias()
                 keyPassword getReleaseKeystorePassword()
-                enableV1Signing true
-                enableV2Signing true
-                enableV3Signing true
-                enableV4Signing true
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
             }
         }
     }
