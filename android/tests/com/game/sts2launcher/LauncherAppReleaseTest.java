@@ -2,18 +2,46 @@ package com.game.sts2launcher;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import static org.junit.Assert.*;
 
 public final class LauncherAppReleaseTest {
     private static final String PACKAGE = "com.sts2launcher.overhaul.fork.local";
     private final Map<String, byte[]> metadataBodies = new HashMap<>();
+    @Rule public TemporaryFolder directory = new TemporaryFolder();
+
+    @Test public void apkMustContainANativeLibraryForASupportedAbi() throws IOException {
+        File apk = directory.newFile("launcher.apk");
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(apk))) {
+            for (String entry : new String[] {
+                    "assets/lib/x86/libexample.so", "lib/x86_64/README", "lib/arm64-v8a/libexample.so" }) {
+                zip.putNextEntry(new ZipEntry(entry));
+                zip.closeEntry();
+            }
+        }
+        LauncherAppRelease.requireSupportedAbi(apk, new String[] { "x86", "arm64-v8a" });
+        assertThrows(IOException.class, () ->
+            LauncherAppRelease.requireSupportedAbi(apk, new String[] { "x86", "x86_64", "arm64" }));
+    }
+
+    @Test public void unreadableApkFailsValidation() throws IOException {
+        File apk = directory.newFile("truncated.apk");
+        assertThrows(IOException.class, () ->
+            LauncherAppRelease.requireSupportedAbi(apk, new String[] { "arm64-v8a" }));
+    }
+
     private JSONObject asset(String abi) throws Exception {
         return asset(abi, "0.2.430");
     }

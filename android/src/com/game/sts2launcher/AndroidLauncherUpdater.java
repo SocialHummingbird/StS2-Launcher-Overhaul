@@ -18,7 +18,6 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -91,7 +90,7 @@ final class AndroidLauncherUpdater {
         worker.execute(() -> {
             File partial = new File(activity.getCacheDir(), "launcher-update-" + java.util.UUID.randomUUID() + ".apk.part");
             try {
-                if (activity.getCacheDir().getUsableSpace() < release.size * 2 + 32L * 1024 * 1024)
+                if (LauncherArtifactLayout.availableBytes(activity.getCacheDir()) < release.size * 2 + 32L * 1024 * 1024)
                     throw new IOException("Not enough free space to download and install this update.");
                 MessageDigest hash = MessageDigest.getInstance("SHA-256");
                 HttpURLConnection connection = open(release.url);
@@ -151,11 +150,7 @@ final class AndroidLauncherUpdater {
             throw new IOException("This release requires a newer Android version.");
         if (!signers(signatures(current)).equals(signers(signatures(target))))
             throw new IOException("This APK's signing certificate does not match your installed app. Do not uninstall or clear app data to update.");
-        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(apk)) {
-            boolean compatible = zip.stream().anyMatch(entry -> Arrays.stream(Build.SUPPORTED_ABIS)
-                .anyMatch(abi -> entry.getName().startsWith("lib/" + abi + "/") && entry.getName().endsWith(".so")));
-            if (!compatible) throw new IOException("This APK does not support your device's architecture.");
-        }
+        LauncherAppRelease.requireSupportedAbi(apk, Build.SUPPORTED_ABIS);
         return versionCode(target);
     }
 

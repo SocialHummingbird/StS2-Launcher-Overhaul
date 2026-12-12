@@ -2,11 +2,15 @@ package com.game.sts2launcher;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Enumeration;
 import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /** Release selection is independent of Android UI and installation. */
 final class LauncherAppRelease {
@@ -38,6 +42,21 @@ final class LauncherAppRelease {
             if (match != null) return selectUpdate(match, assets, installedPackage, installedVersionCode, metadataSource);
         }
         throw new IOException("The latest release has no APK for this device's architecture.");
+    }
+
+    static void requireSupportedAbi(File apk, String[] supportedAbis) throws IOException {
+        try (ZipFile zip = new ZipFile(apk)) {
+            // ZipFile.stream() is unavailable on Android 7.
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                String path = entries.nextElement().getName();
+                if (!path.endsWith(".so")) continue;
+                for (String abi : supportedAbis) {
+                    if (path.startsWith("lib/" + abi + "/")) return;
+                }
+            }
+        }
+        throw new IOException("This APK does not support your device's architecture.");
     }
 
     private static LauncherAppRelease selectUpdate(JSONObject apk, JSONArray assets, String installedPackage,

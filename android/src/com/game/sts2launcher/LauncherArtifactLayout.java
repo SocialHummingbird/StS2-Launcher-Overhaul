@@ -1,5 +1,7 @@
 package com.game.sts2launcher;
 
+import android.os.StatFs;
+
 import java.io.File;
 
 /**
@@ -75,6 +77,11 @@ final class LauncherArtifactLayout {
 			versionSlotDirectory(filesDirectory, branch),
 			PCK_IDENTITY_CACHE_FILE
 		);
+	}
+
+	// Downloads and staging require free space now, without evicting other apps' caches.
+	static long availableBytes(File directory) {
+		return new StatFs(directory.getAbsolutePath()).getAvailableBytes();
 	}
 
 	static File runtimePacksDirectory(File filesDirectory) {
