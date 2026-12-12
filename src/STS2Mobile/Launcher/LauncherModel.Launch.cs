@@ -1,34 +1,16 @@
 using System;
 using System.Threading.Tasks;
 using STS2Mobile.Patches;
-using STS2Mobile.Steam;
 using STS2Mobile;
 
 namespace STS2Mobile.Launcher;
 internal partial class LauncherModel
 {
-    private bool _inGameMode;
-    private TaskCompletionSource<bool> _launchTcs;
-    // True when launched from GameStartupWrapper (game files present). False in
-    // standalone launcher mode where a restart is needed after downloading files.
-    // Setting this to true eagerly creates the launch TCS so it exists before the
-    // UI is shown (preventing a race between PLAY button and WaitForLaunch).
-    internal bool InGameMode
-    {
-        get => _inGameMode;
-        set
-        {
-            _inGameMode = value;
-            if (value && _launchTcs == null)
-                _launchTcs = CreateLaunchSignal();
-        }
-    }
-
-    internal Task WaitForLaunch()
-    {
-        _launchTcs ??= CreateLaunchSignal();
-        return _launchTcs.Task;
-    }
+    // The claimed request describes the pack selected before Godot mounted it.
+    // Disk files may be replaced while a failed launch is back at the launcher.
+    internal LauncherRestartRequest MountedLaunch { get; }
+    private readonly TaskCompletionSource<bool> _launchTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal Task<bool> WaitForLaunch() => _launchTcs.Task;
 
     internal LauncherLaunchHandoffResult Launch(LauncherLaunchReadiness readiness, LauncherModLaunchReadiness modReadiness, string launchSource, string attemptId, Func<LauncherLaunchAttemptTiming> timingSnapshot) => LaunchPrepared(safe: false, readiness, modReadiness, launchSource, attemptId, timingSnapshot);
     internal LauncherLaunchHandoffResult LaunchSafe(LauncherLaunchReadiness readiness, LauncherModLaunchReadiness modReadiness, string launchSource, string attemptId, Func<LauncherLaunchAttemptTiming> timingSnapshot) => LaunchPrepared(safe: true, readiness, modReadiness, launchSource, attemptId, timingSnapshot);
@@ -41,7 +23,6 @@ internal partial class LauncherModel
         if (modReadiness == null) throw new InvalidOperationException("Mod source preparation is missing.");
         STS2Mobile.Patches.ModLoaderPatches.Prepare(modReadiness.Plan, attemptId, readiness.GameIdentityId,
             readiness.RuntimeSlot.RuntimePack.PackId, readiness.RuntimeSlot.ReleaseInfoPath, readiness.Branch);
-        SetSafeLaunchMarker(safe);
         timingSnapshot ??= LauncherLaunchAttemptTiming.NotMeasured;
         if (TrySignalInProcessLaunch(readiness, modReadiness, safe, launchSource, attemptId, timingSnapshot))
             return LauncherLaunchHandoffResult.Success(LauncherLaunchAttemptPhases.InProcessSignalled);
@@ -49,24 +30,14 @@ internal partial class LauncherModel
         return RestartForLaunch(safe, readiness, modReadiness, launchSource, attemptId, timingSnapshot);
     }
 
-    private static TaskCompletionSource<bool> CreateLaunchSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private static void SetSafeLaunchMarker(bool safe)
+    internal bool TrySignalInProcessLaunch(LauncherLaunchReadiness readiness, LauncherModLaunchReadiness modReadiness, bool safe, string launchSource, string attemptId, Func<LauncherLaunchAttemptTiming> timingSnapshot)
     {
-        if (safe)
-            LauncherLaunchMarkers.SaveManualSafeLaunchMarker();
-        else
-            LauncherLaunchMarkers.ClearManualSafeLaunchMarker();
-    }
-
-    private bool TrySignalInProcessLaunch(LauncherLaunchReadiness readiness, LauncherModLaunchReadiness modReadiness, bool safe, string launchSource, string attemptId, Func<LauncherLaunchAttemptTiming> timingSnapshot)
-    {
-        if (_launchTcs == null)
+        if (MountedLaunch == null)
             return false;
         var selectedBranch = readiness.Branch;
-        if (!string.Equals(_processGameBranch, selectedBranch, System.StringComparison.OrdinalIgnoreCase))
+        if (safe != MountedLaunch.Safe || !MountedLaunch.MatchesMountedRuntime(readiness))
         {
-            LauncherLaunchMarkers.RecordPhase("launch requires restart", $"processBranch={_processGameBranch}; selectedBranch={selectedBranch}");
-            PatchHelper.Log("[Launcher] Selected game branch changed from process-loaded " + $"{SteamGameBranch.DisplayName(_processGameBranch)} to {SteamGameBranch.DisplayName(selectedBranch)}; " + "restarting so Godot loads the selected version from disk.");
+            LauncherLaunchMarkers.RecordPhase("launch requires restart", "The game identity, runtime or renderer mode changed.");
             return false;
         }
 
@@ -79,7 +50,7 @@ internal partial class LauncherModel
             return false;
         }
 
-        if (!_launchTcs.TrySetResult(true))
+        if (!_launchTcs.TrySetResult(safe))
         {
             LauncherLaunchMarkers.RecordPhase("in-process launch signal failed", $"branch={selectedBranch}");
             LauncherLaunchMarkers.WriteLaunchAttempt(LauncherLaunchAttemptPhases.InProcessSignalFailed, safe ? "safe" : "normal", launchSource, attemptId, readiness, modReadiness, preparedReadinessUsed: true, timingSnapshot(), "Launch signal could not be delivered to current game process; restart fallback will be requested.");

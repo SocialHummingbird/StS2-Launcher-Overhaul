@@ -7,7 +7,7 @@ internal static partial class LauncherStartupFlow
 {
     private static async Task RunShaderWarmupIfNeededAsync(StartupContext startup)
     {
-        if (startup.ShouldSkipShaderWarmup())
+        if (startup.Safe)
         {
             startup.ShowShaderWarmupSkipped();
             return;

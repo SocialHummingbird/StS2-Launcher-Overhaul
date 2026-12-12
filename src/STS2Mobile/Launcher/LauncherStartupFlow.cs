@@ -26,8 +26,8 @@ internal static partial class LauncherStartupFlow
         var gameNode = (Node)game;
         AndroidBridgePump.EnsureInstalled(gameNode);
 
-        await ShowLauncherAndWaitForLaunchAsync(gameNode);
-        var startup = CreateStartupContext(game, gameNode);
+        var safe = await ShowLauncherAndWaitForLaunchAsync(gameNode);
+        var startup = CreateStartupContext(game, gameNode, safe);
         try
         {
             startup.SetPhase(PhaseLaunchRequested, "Preparing game startup...");
@@ -42,7 +42,7 @@ internal static partial class LauncherStartupFlow
         }
     }
 
-    private static async Task<LauncherUI> ShowLauncherAndWaitForLaunchAsync(Node gameNode)
+    private static async Task<bool> ShowLauncherAndWaitForLaunchAsync(Node gameNode)
     {
         var launcher = LauncherHandoffStateOwner.Shared.ShowLauncher(
             gameNode,
@@ -52,12 +52,10 @@ internal static partial class LauncherStartupFlow
         PatchHelper.Log("Launcher UI displayed");
         if (launcherInitialized)
             await launcher.NotifyBootTransitionWhenVisibleAsync();
-        await launcher.WaitForLaunch();
-
-        return launcher;
+        return await launcher.WaitForLaunch();
     }
 
-    private static StartupContext CreateStartupContext(object game, Node gameNode)
+    private static StartupContext CreateStartupContext(object game, Node gameNode, bool safe)
     {
         var handoff = LauncherHandoffStateOwner.Shared.Capture();
         if (
@@ -72,13 +70,12 @@ internal static partial class LauncherStartupFlow
             handoff.AttemptId,
             gameNode
         );
-        var startupMode = StartupMode.CreateFromMarkers();
         AndroidMainMenuPreparation.ObserveCurrentMountedResourceSetIdentity();
         return new StartupContext(
             game,
             gameNode,
             startupStatus,
-            startupMode,
+            safe,
             handoff.AttemptId
         );
     }

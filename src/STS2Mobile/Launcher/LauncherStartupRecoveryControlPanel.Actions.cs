@@ -88,7 +88,6 @@ internal sealed partial class LauncherStartupRecoveryControlPanel
             if (!acceptance.Accepted)
                 throw new InvalidOperationException(string.IsNullOrWhiteSpace(acceptance.Error)
                     ? "Android rejected the safe restart request." : acceptance.Error);
-            LauncherLaunchMarkers.SaveManualSafeLaunchMarker();
             LauncherLaunchMarkers.WriteLaunchAttempt(
                 LauncherLaunchAttemptPhases.SafeAndroidRestartRequested,
                 "safe",

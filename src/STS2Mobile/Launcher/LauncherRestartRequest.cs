@@ -49,6 +49,12 @@ internal sealed record LauncherRestartRequest(
         }
     }
 
+    internal bool MatchesMountedRuntime(LauncherLaunchReadiness readiness)
+        => !Legacy && readiness?.Ready == true
+            && Branch == readiness.Branch && GameIdentityId == readiness.GameIdentityId
+            && RuntimePackId == readiness.RuntimeSlot?.RuntimePack?.PackId
+            && Generation == readiness.RuntimeSlot?.InstallGeneration;
+
     internal void ValidateReadiness(LauncherLaunchReadiness readiness)
     {
         if (readiness?.Ready != true || !string.Equals(Branch, readiness.Branch, StringComparison.Ordinal))
@@ -56,9 +62,7 @@ internal sealed record LauncherRestartRequest(
         if (!readiness.HasCurrentLaunchAuthorization(out var problem))
             throw new InvalidOperationException(problem);
         // Legacy flags carry no identity: they must pass today's complete authorization gate.
-        if (!Legacy && (!string.Equals(GameIdentityId, readiness.GameIdentityId, StringComparison.Ordinal)
-            || !string.Equals(RuntimePackId, readiness.RuntimeSlot?.RuntimePack?.PackId, StringComparison.Ordinal)
-            || !string.Equals(Generation, readiness.RuntimeSlot?.InstallGeneration, StringComparison.Ordinal)))
+        if (!Legacy && !MatchesMountedRuntime(readiness))
             throw new InvalidOperationException("Installed game or runtime pack changed since this restart was requested.");
     }
 }

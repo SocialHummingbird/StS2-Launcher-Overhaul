@@ -10,7 +10,6 @@ internal sealed partial class LauncherController
     private int _saveSyncRunning;
     private int _saveSyncUiAvailable = 1;
     private int _launchAfterSaveSyncPending;
-    private int _automaticSaveSyncStarted;
     private CancellationTokenSource _saveSyncCancellation;
     private Task _saveSyncTask = Task.CompletedTask;
     private LauncherSaveSyncPresentation _saveSyncPresentation;
@@ -71,7 +70,7 @@ internal sealed partial class LauncherController
 
     private void StartAutomaticSaveSync()
     {
-        if (Interlocked.CompareExchange(ref _automaticSaveSyncStarted, 1, 0) != 0)
+        if (!_model.TryBeginAutomaticSaveSync())
             return;
 
         StartSaveSync(

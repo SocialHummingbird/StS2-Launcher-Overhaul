@@ -310,7 +310,6 @@ internal static partial class LauncherDiagnostics
     private static DiagnosticFile BootstrapTrace() => new("Bootstrap trace", BootstrapTraceFile.TracePath);
     private static DiagnosticFile GamePck(string dataDir) => new("Game PCK", LauncherGameFiles.PckPath(dataDir));
     private static DiagnosticFile GraphicsDevice(string dataDir) => new("Graphics device", Path.Combine(dataDir, LauncherStorageNames.GraphicsDevice));
-    private static DiagnosticFile ManualSafeLaunchMarker(string dataDir) => new("Manual safe launch marker", Path.Combine(dataDir, LauncherStorageNames.ManualSafeLaunch));
     private static DiagnosticFile MainMenuPreparation(string dataDir) => new("Main-menu preparation", Path.Combine(dataDir, LauncherStorageNames.MainMenuPreparation));
     private static DiagnosticFile LaunchAttempt(string dataDir) => new("Launch attempt", Path.Combine(dataDir, LauncherStorageNames.LaunchAttempt));
     private static DiagnosticFile StartupMarker(string dataDir) => new("Startup marker", Path.Combine(dataDir, LauncherStorageNames.StartupMarker));

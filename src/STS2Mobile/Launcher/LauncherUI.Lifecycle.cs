@@ -26,8 +26,10 @@ internal sealed partial class LauncherUI
             var layoutProfile = LauncherLayoutProfile.ForViewport(viewportSize);
             var dataDir = ResolveLauncherDataDirectory();
             var powerVrCompatibility = LauncherGraphicsDeviceEvidence.CaptureAndApplyCompatibility(dataDir);
-            _model = new LauncherModel(dataDir);
-            _model.InGameMode = _inGameMode;
+            var mountedLaunch = _inGameMode && OperatingSystem.IsAndroid()
+                ? LauncherRestartRequest.ConsumeRestored()
+                : null;
+            _model = new LauncherModel(dataDir, mountedLaunch);
             _view = new LauncherView(this, layoutProfile);
             _view.SetPowerVrCompatibility(powerVrCompatibility);
             _controller = new LauncherController(
@@ -63,7 +65,6 @@ internal sealed partial class LauncherUI
             _controller.Start();
             LauncherLaunchMarkers.RecordPhase("launcher controller started");
             PatchHelper.Log("Launcher controller started");
-            AutoLaunchIfRequested();
         }
         catch (Exception ex)
         {

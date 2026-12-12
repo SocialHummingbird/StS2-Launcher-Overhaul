@@ -9,8 +9,6 @@ namespace STS2Mobile.Launcher;
 // processes a main-thread action queue so SteamKit callbacks can update the UI.
 internal sealed partial class LauncherUI : Control
 {
-    private const string AutoLaunchVariable = "STS2_AUTO_LAUNCH_GAME";
-    private const string AutoSafeLaunchVariable = "STS2_AUTO_SAFE_LAUNCH";
     private const int LauncherZIndex = 100;
     private static readonly Vector2 DefaultViewportSize = new(1920, 1080);
 
@@ -24,7 +22,7 @@ internal sealed partial class LauncherUI : Control
 
     internal void SetGameMode(bool inGameMode) => _inGameMode = inGameMode;
 
-    internal Task WaitForLaunch() => _model.WaitForLaunch();
+    internal Task<bool> WaitForLaunch() => _model.WaitForLaunch();
 
     internal void RestoreAfterFailedHandoff(string attemptId)
         => _controller?.RestoreAfterFailedHandoff(attemptId);

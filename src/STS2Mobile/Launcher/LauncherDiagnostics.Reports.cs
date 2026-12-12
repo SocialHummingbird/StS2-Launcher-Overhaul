@@ -181,7 +181,6 @@ internal static partial class LauncherDiagnostics
         yield return SteamAuthFailure(dataDir);
         yield return ShaderWarmupStatus(dataDir);
         yield return LaunchAttempt(dataDir);
-        yield return ManualSafeLaunchMarker(dataDir);
         yield return new DiagnosticFile("Selected game branch marker", STS2Mobile.Steam.SteamGameInstallPaths.BranchMarkerPath(dataDir, LauncherPreferences.ReadGameBranch()));
         yield return new DiagnosticFile("Workshop sync manifest", AppPaths.WorkshopManifestPath(dataDir));
         yield return new DiagnosticFile("Workshop clear marker", AppPaths.WorkshopClearMarkerPath(dataDir));

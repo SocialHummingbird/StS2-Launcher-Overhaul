@@ -19,10 +19,9 @@ internal static partial class LauncherStartupFlow
         ConfigureSaveSyncForGameProcess();
         if (!SaveSyncService.TryGetActive(out var service))
             service = null;
-        var skipSync = startup.ShouldSkipShaderWarmup();
         var loaded = false;
         await RunPreloadSaveBoundaryAsync(
-            () => SynchronizeSavesBeforeLoadAsync(service, skipSync),
+            () => SynchronizeSavesBeforeLoadAsync(service, startup.Safe),
             () =>
             {
                 startup.SetSettingsAndSavesPhase();

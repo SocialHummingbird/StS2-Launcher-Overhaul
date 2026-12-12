@@ -106,8 +106,6 @@ public class GodotApp extends GodotActivity {
 	private static final String KEY_LAUNCH_GAME_ON_NEXT_START = "launch_game_on_next_start";
 	private static final String KEY_SAFE_LAUNCH_ON_NEXT_START = "safe_launch_on_next_start";
 	private static final String ENV_LAUNCHER_BOOTSTRAP = "STS2_LAUNCHER_BOOTSTRAP";
-	private static final String ENV_AUTO_LAUNCH_GAME = "STS2_AUTO_LAUNCH_GAME";
-	private static final String ENV_AUTO_SAFE_LAUNCH = "STS2_AUTO_SAFE_LAUNCH";
 	private static final String ENV_ANDROID_FILES_DIR = "STS2_ANDROID_FILES_DIR";
 	private static final String ENV_STEAMKIT_DEBUG_LOGS = "STS2_STEAMKIT_DEBUG_LOGS";
 	private static final String DEFERRED_PRELOAD_EXPERIMENT_SETTING = "sts2_deferred_preload_experiment";
@@ -942,12 +940,10 @@ public class GodotApp extends GodotActivity {
 		if (gameLaunchRequested && !runtimeSlotReady) {
 			Log.w(TAG, "Blocking selected game version startup because runtime slot evidence is missing, stale, or not playable; returning to launcher instead of mounting the selected PCK.");
 		}
-		setAutoLaunchGameMode(launchRequested);
 		setSteamKitDebugLogMode();
 		if (launchRequested) {
 			setLauncherBootstrapMode(false);
 			boolean safeLaunch = consumeSafeGameLaunchRequest();
-			setAutoSafeLaunchMode(safeLaunch);
 			AndroidRendererPolicy.Plan rendererPlan = AndroidRendererPolicy.resolve(
 				readInternalTextFile(RENDERER_MODE_FILE),
 				safeLaunch,
@@ -967,7 +963,6 @@ public class GodotApp extends GodotActivity {
 			commands.add(pckFile.getAbsolutePath());
 			Log.i(TAG, "Loading PCK from: " + pckFile.getAbsolutePath());
 		} else {
-			setAutoSafeLaunchMode(false);
 			// Start in the launcher unless a one-shot game launch was requested; use bootstrap PCK so Godot can initialize for the
 			// launcher.
 			setLauncherBootstrapMode(true);
@@ -997,24 +992,6 @@ public class GodotApp extends GodotActivity {
 			Log.i(TAG, "Android files dir env: " + filesDir);
 		} catch (Exception e) {
 			Log.w(TAG, "Failed to set Android files dir env", e);
-		}
-	}
-
-	private void setAutoLaunchGameMode(boolean enabled) {
-		try {
-			android.system.Os.setenv(ENV_AUTO_LAUNCH_GAME, enabled ? "1" : "0", true);
-			Log.i(TAG, "Auto-launch game mode: " + enabled);
-		} catch (Exception e) {
-			Log.w(TAG, "Failed to set auto-launch game mode", e);
-		}
-	}
-
-	private void setAutoSafeLaunchMode(boolean enabled) {
-		try {
-			android.system.Os.setenv(ENV_AUTO_SAFE_LAUNCH, enabled ? "1" : "0", true);
-			Log.i(TAG, "Auto-safe-launch mode: " + enabled);
-		} catch (Exception e) {
-			Log.w(TAG, "Failed to set auto-safe-launch mode", e);
 		}
 	}
 

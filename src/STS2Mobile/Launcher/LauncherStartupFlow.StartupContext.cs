@@ -12,32 +12,29 @@ internal static partial class LauncherStartupFlow
             object game,
             Node gameNode,
             Label status,
-            StartupMode mode,
+            bool safe,
             string attemptId
         )
         {
             Game = game;
             GameNode = gameNode;
             Status = status;
-            Mode = mode;
+            Safe = safe;
             AttemptId = attemptId;
         }
 
         private object Game { get; }
         private Node GameNode { get; }
         private Label Status { get; }
-        private StartupMode Mode { get; }
+        internal bool Safe { get; }
         private string AttemptId { get; }
         private LauncherStartupOperation Operation => LauncherHandoffStateOwner.Shared.GetOperation(AttemptId)
             ?? throw new System.OperationCanceledException("The launch attempt has been replaced.");
 
-        internal bool ShouldSkipShaderWarmup()
-            => Mode.ShouldSkipShaderWarmup();
-
         internal void SetSettingsAndSavesPhase()
             => SetPhase(
                 PhaseSettingsAndSaves,
-                Mode.SettingsAndSavesStatus
+                "Loading settings and saves..."
             );
 
         internal void SetPhase(string phase, string status)
@@ -59,8 +56,8 @@ internal static partial class LauncherStartupFlow
 
         internal void ShowShaderWarmupSkipped()
         {
-            PatchHelper.Log(Mode.ShaderWarmupSkipLog);
-            SetStatus(Mode.ShaderWarmupSkipStatus);
+            PatchHelper.Log("Skipping shader warmup for Safe Start");
+            SetStatus("Skipping shader warmup for Safe Start...");
         }
 
         internal ShaderWarmupPresentationHost ShowShaderWarmup()

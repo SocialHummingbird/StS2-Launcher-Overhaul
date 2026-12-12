@@ -83,9 +83,16 @@ internal sealed partial class LauncherController
         STS2Mobile.PatchHelper.Log("Launcher controller phase: start session flow");
         var fastPathReady = _session.StartSessionFlow();
         RefreshSaveSyncPresentation();
-        RefreshModsPresentation();
-        if (fastPathReady)
-            StartAutomaticSaveSync();
+        if (_model.MountedLaunch is { } restored)
+        {
+            LaunchAfterSaveSync(() => LaunchOrRepair(() => _launch.AutoLaunchRequested(restored.Safe)));
+        }
+        else
+        {
+            RefreshModsPresentation();
+            if (fastPathReady)
+                StartAutomaticSaveSync();
+        }
         STS2Mobile.PatchHelper.Log("Launcher controller phase complete: start session flow");
     }
 

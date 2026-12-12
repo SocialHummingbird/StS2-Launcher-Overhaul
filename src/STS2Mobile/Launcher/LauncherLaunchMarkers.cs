@@ -15,9 +15,6 @@ internal static partial class LauncherLaunchMarkers
     private static string StartupTimelinePath =>
         MarkerPath(LauncherStorageNames.StartupTimeline);
 
-    private static string ManualSafeLaunchPath =>
-        MarkerPath(LauncherStorageNames.ManualSafeLaunch);
-
     private static readonly Stopwatch ProcessTimer = Stopwatch.StartNew();
     private static int _phaseSequence;
 

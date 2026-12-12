@@ -34,7 +34,9 @@ internal sealed partial class LauncherLaunchCoordinator
                 LauncherLaunchSource.AutoLaunch,
                 StringComparison.Ordinal
             );
-            var restartRequest = restoringPendingAttempt ? LauncherRestartRequest.ConsumeRestored() : null;
+            var restartRequest = restoringPendingAttempt
+                ? _model.MountedLaunch ?? throw new InvalidOperationException("No Android game launch is pending.")
+                : null;
             attemptId = restartRequest?.AttemptId ?? LaunchAttemptContext.CreateAttemptId();
             var branch = SteamGameBranch.Normalize(LauncherPreferences.ReadGameBranch());
             if (restartRequest != null && (restartRequest.Branch != branch || restartRequest.Safe != plan.IsSafe))
