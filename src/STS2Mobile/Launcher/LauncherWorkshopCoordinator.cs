@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Godot;
 using STS2Mobile.Patches;
 
 namespace STS2Mobile.Launcher;
@@ -21,6 +22,12 @@ internal sealed class LauncherWorkshopCoordinator
         _model = model;
         _view = view;
         _refreshModsPresentation = refreshModsPresentation ?? (() => { });
+    }
+
+    internal void BrowseRequested(string url)
+    {
+        if (OS.ShellOpen(url) != Error.Ok)
+            _view.SetStatus("Could not open Steam Workshop. Open the Slay the Spire 2 Workshop in your browser.", LauncherStatusSeverity.Warning);
     }
 
     internal void SyncPressed()

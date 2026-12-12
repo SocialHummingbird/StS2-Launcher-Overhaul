@@ -4,8 +4,8 @@ The launcher downloads complete Steam Workshop packages and lets you choose whic
 
 ## Use mods
 
-1. Subscribe to the mods you want on Steam.
-2. Open **Mods** in the launcher and choose **Update Workshop mods**.
+1. Open **Mods → Browse Steam Workshop**. On the [Slay the Spire 2 Workshop](https://steamcommunity.com/workshop/browse/?appid=2868840), sign in with the same Steam account you use in the launcher and subscribe to the mods you want.
+2. Return to **Mods** and tap **Update Workshop mods** to download your subscriptions.
 3. Choose **Modded**, enable the mods you want, and check any dependency warnings.
 4. Return to Home and start the game.
 

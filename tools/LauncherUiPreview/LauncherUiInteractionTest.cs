@@ -273,7 +273,14 @@ internal static class LauncherUiInteractionTest
             root.GetViewport().GuiReleaseFocus();
             scroll.ScrollVertical = 0;
             await Frames(3);
+            var browse = FindVisibleButton(root, "Browse Steam Workshop");
+            var hint = FindUniqueVisibleNamed<Label>(root, "WorkshopSubscriptionHint");
             var update = FindVisibleButton(root, "Update Workshop mods");
+            Expect(!browse.Disabled && scroll.GetGlobalRect().Encloses(browse.GetGlobalRect()),
+                "Workshop browsing must be available without scrolling.");
+            Expect(browse.GetGlobalRect().End.Y <= hint.GetGlobalRect().Position.Y
+                && hint.GetGlobalRect().End.Y <= update.GetGlobalRect().Position.Y,
+                "The subscription hint must sit between Browse and Update.");
             Expect(scroll.GetGlobalRect().Encloses(update.GetGlobalRect()),
                 $"Workshop update must be fully visible when Mods opens with {installedCount} installed mods: "
                 + Geometry() + "; update=" + update.GetGlobalRect());
@@ -491,6 +498,15 @@ internal static class LauncherUiInteractionTest
         );
 
         AssertPrimaryHierarchy(root, LauncherDestination.Mods);
+        view.SetWorkshopButtonsDisabled(true);
+        Expect(FindVisibleButton(root, "Browse Steam Workshop").Disabled,
+            "An active Workshop transfer must keep the browser shortcut disabled.");
+        view.SetWorkshopButtonsDisabled(false);
+        Press(root, "Browse Steam Workshop");
+        Expect(events.WorkshopLinks.SequenceEqual(new[] { "https://steamcommunity.com/workshop/browse/?appid=2868840" }),
+            "Browse must open the Slay the Spire 2 Workshop exactly once.");
+        Expect(events.WorkshopUpdate == 0 && events.WorkshopRemove == 0,
+            "Browsing Steam must leave the installed mods alone.");
         Press(root, "Update Workshop mods");
         Expect(events.WorkshopUpdate == 1, "Updating installed Workshop mods did not route once.");
         Press(root, "Remove downloaded Workshop mods\u2026");
@@ -1977,6 +1993,7 @@ internal static class LauncherUiInteractionTest
             reportBugPressed: () => events.ReportBug++,
             checkAppUpdatesPressed: () => events.AppUpdate++
         );
+        view.WorkshopBrowseRequested += events.WorkshopLinks.Add;
         view.PauseDownloadRequested += () =>
         {
             events.PauseDownload++;
@@ -2004,6 +2021,7 @@ internal static class LauncherUiInteractionTest
         internal int CopyRawLog;
         internal readonly List<string> RendererModes = new();
         internal int WorkshopRemove;
+        internal readonly List<string> WorkshopLinks = new();
         internal int WorkshopUpdate;
         internal int ModsSelectionChanged;
     }

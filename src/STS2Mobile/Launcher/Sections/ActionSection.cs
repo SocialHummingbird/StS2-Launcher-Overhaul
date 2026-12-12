@@ -26,6 +26,7 @@ internal sealed partial class ActionSection : VBoxContainer
     internal event Action SaveSyncNowPressed;
     internal event Action SavePullPressed;
     internal event Action SavePushPressed;
+    internal event Action<string> WorkshopBrowseRequested;
     internal event Action WorkshopSyncPressed;
     internal event Action WorkshopClearPressed;
     internal event Action ModsSelectionChanged;
@@ -47,6 +48,7 @@ internal sealed partial class ActionSection : VBoxContainer
     private readonly Button _updateButton;
     private readonly Button _refreshVersionsButton;
     private readonly Button _redownloadButton;
+    private readonly Button _workshopBrowseButton;
     private readonly Button _workshopSyncButton;
     private readonly Button _workshopClearButton;
     private readonly VBoxContainer _saveSyncGroup;
@@ -173,9 +175,11 @@ internal sealed partial class ActionSection : VBoxContainer
         _playVanillaButton.Disabled = ContextControlsDisabled;
         _playModdedButton.Disabled = ContextControlsDisabled;
         _homeVanilla.Disabled = _homeModded.Disabled = ContextControlsDisabled;
-        _workshopSyncButton.Disabled = _workshopButtonsDisabled || ContextControlsDisabled;
-        _workshopClearButton.Disabled = _workshopButtonsDisabled || ContextControlsDisabled;
-        _homeWorkshopSync.Disabled = _workshopSyncButton.Disabled;
+        var workshopDisabled = _workshopButtonsDisabled || ContextControlsDisabled;
+        _workshopBrowseButton.Disabled = workshopDisabled;
+        _workshopSyncButton.Disabled = workshopDisabled;
+        _workshopClearButton.Disabled = workshopDisabled;
+        _homeWorkshopSync.Disabled = workshopDisabled;
         for (var i = 0; i < _modRows.Count; i++)
         {
             _modRows[i].EnabledToggle.Disabled = ContextControlsDisabled || !_modRows[i].CanChange;
@@ -264,6 +268,7 @@ internal sealed partial class ActionSection : VBoxContainer
         _playModdedButton = modsControls.PlayModdedButton;
         _modsLaunchSummaryLabel = modsControls.LaunchSummaryLabel;
         _modsList = modsControls.ModsList;
+        _workshopBrowseButton = modsControls.WorkshopBrowseButton;
         _workshopSyncButton = modsControls.WorkshopSyncButton;
         _workshopClearButton = modsControls.WorkshopClearButton;
         var supportControls = BuildSupportControls(scale, compact, supportToolsParent);

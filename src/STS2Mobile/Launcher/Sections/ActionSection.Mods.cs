@@ -3,6 +3,7 @@ using System.Linq;
 using STS2Mobile;
 using STS2Mobile.Launcher;
 using STS2Mobile.Launcher.Components;
+using STS2Mobile.Steam;
 using System;
 
 namespace STS2Mobile.Launcher.Sections;
@@ -232,27 +233,16 @@ internal sealed partial class ActionSection
         ToggleMod(key, !selected);
     }
 
-    private readonly struct ModsControls
-    {
-        internal ModsControls(VBoxContainer group, Button playVanillaButton, Button playModdedButton, Label launchSummaryLabel, VBoxContainer modsList, Button workshopSyncButton, Button workshopClearButton)
-        {
-            Group = group;
-            PlayVanillaButton = playVanillaButton;
-            PlayModdedButton = playModdedButton;
-            LaunchSummaryLabel = launchSummaryLabel;
-            ModsList = modsList;
-            WorkshopSyncButton = workshopSyncButton;
-            WorkshopClearButton = workshopClearButton;
-        }
-
-        internal VBoxContainer Group { get; }
-        internal Button PlayVanillaButton { get; }
-        internal Button PlayModdedButton { get; }
-        internal Label LaunchSummaryLabel { get; }
-        internal VBoxContainer ModsList { get; }
-        internal Button WorkshopSyncButton { get; }
-        internal Button WorkshopClearButton { get; }
-    }
+    private readonly record struct ModsControls(
+        VBoxContainer Group,
+        Button PlayVanillaButton,
+        Button PlayModdedButton,
+        Label LaunchSummaryLabel,
+        VBoxContainer ModsList,
+        Button WorkshopBrowseButton,
+        Button WorkshopSyncButton,
+        Button WorkshopClearButton
+    );
 
     private ModsControls BuildModsControls(float scale, bool compact)
     {
@@ -271,6 +261,24 @@ internal sealed partial class ActionSection
         };
         launchSummaryLabel.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherComponentTheme.TextPrimary);
         group.AddChild(launchSummaryLabel);
+
+        var workshopUrl = $"https://steamcommunity.com/workshop/browse/?appid={SteamGameApp.AppId}";
+        var browse = AddActionButton(group, "Browse Steam Workshop ↗", scale,
+            () => WorkshopBrowseRequested?.Invoke(workshopUrl));
+        browse.AccessibilityName = "Browse Steam Workshop";
+        browse.AccessibilityDescription = "Open the Slay the Spire 2 Workshop on Steam.";
+        browse.TooltipText = workshopUrl;
+        LauncherButtonStyles.ApplySupportAction(browse, scale);
+        var hint = new StyledLabel(
+            "Subscribe on Steam with the same account, then return here and tap Update Workshop mods.",
+            scale, fontSize: compact ? 14 : 15, align: HorizontalAlignment.Left)
+        {
+            Name = "WorkshopSubscriptionHint",
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        };
+        hint.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherComponentTheme.TextSecondary);
+        group.AddChild(hint);
+
         var modsList = new VBoxContainer
         {
             Name = "ModsList",
@@ -290,6 +298,6 @@ internal sealed partial class ActionSection
         SetCompactActionButtonText(workshopClearButton, workshopClearButton.Text);
         group.AddChild(modsList);
         AddChild(group);
-        return new ModsControls(group, playVanillaButton, playModdedButton, launchSummaryLabel, modsList, workshopSyncButton, workshopClearButton);
+        return new ModsControls(group, playVanillaButton, playModdedButton, launchSummaryLabel, modsList, browse, workshopSyncButton, workshopClearButton);
     }
 }

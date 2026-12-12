@@ -17,6 +17,11 @@ internal sealed partial class LauncherView
         remove => Download.PauseRequested -= value;
     }
     private ActionSection Actions { get; }
+    internal event Action<string> WorkshopBrowseRequested
+    {
+        add => Actions.WorkshopBrowseRequested += value;
+        remove => Actions.WorkshopBrowseRequested -= value;
+    }
     private VBoxContainer HomeSections { get; }
     private ScrollContainer PrimaryScroll { get; }
     private Control FirstRunGuide { get; }
