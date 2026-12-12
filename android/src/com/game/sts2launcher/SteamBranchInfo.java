@@ -33,6 +33,28 @@ final class SteamBranchInfo {
 		);
 	}
 
+	static boolean matchesInstallDirectory(File filesDir, String branch, String packageName, String recorded) {
+		if (recorded == null || recorded.trim().isEmpty() || recorded.startsWith("<")) {
+			return false;
+		}
+		String expected = installSlotDirectory(filesDir, branch).getPath();
+		return normalizeMarkerPath(expected, packageName).equalsIgnoreCase(normalizeMarkerPath(recorded, packageName));
+	}
+
+	// Historical marker text uses both owner aliases. Never open either path or alias other users.
+	@SuppressWarnings("SdCardPath")
+	private static String normalizeMarkerPath(String path, String packageName) {
+		String normalized = path.trim().replace('\\', '/');
+		while (normalized.endsWith("/") && normalized.length() > 1) {
+			normalized = normalized.substring(0, normalized.length() - 1);
+		}
+		String legacy = "/data/data/" + packageName;
+		if (normalized.equals(legacy) || normalized.startsWith(legacy + "/")) {
+			return "/data/user/0/" + packageName + normalized.substring(legacy.length());
+		}
+		return normalized;
+	}
+
 	static File gameDirectory(File filesDir, String branch) {
 		return LauncherArtifactLayout.gameDirectory(filesDir, branch);
 	}

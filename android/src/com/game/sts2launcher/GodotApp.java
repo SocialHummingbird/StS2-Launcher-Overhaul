@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.util.Log;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.RequiresApi;
 import androidx.core.content.FileProvider;
 import androidx.core.splashscreen.SplashScreen;
 
@@ -60,7 +61,6 @@ import android.net.wifi.WifiManager;
 import android.text.InputType;
 import android.util.Base64;
 import android.view.Gravity;
-import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewStructure;
@@ -229,10 +229,7 @@ public class GodotApp extends GodotActivity {
 
 	private void initializeFmodAndroid() {
 		try {
-			Class<?> audioDeviceClass = Class.forName("org.fmod.AudioDevice");
-			audioDeviceClass.getMethod("setContext", Context.class).invoke(null, getApplicationContext());
-			Class<?> fmodClass = Class.forName("org.fmod.FMOD");
-			fmodClass.getMethod("init", Context.class).invoke(null, this);
+			org.fmod.FMOD.init(this);
 			fmodAndroidInitialized = true;
 			recordStartupPhase("native fmod android init complete");
 			Log.i(TAG, "FMOD Android Java bridge initialized");
@@ -249,10 +246,7 @@ public class GodotApp extends GodotActivity {
 		}
 
 		try {
-			Class<?> fmodClass = Class.forName("org.fmod.FMOD");
-			fmodClass.getMethod("close").invoke(null);
-			Class<?> audioDeviceClass = Class.forName("org.fmod.AudioDevice");
-			audioDeviceClass.getMethod("setContext", Context.class).invoke(null, new Object[] { null });
+			org.fmod.FMOD.close();
 			Log.i(TAG, "FMOD Android Java bridge closed");
 		} catch (Throwable e) {
 			Log.w(TAG, "FMOD Android Java bridge close failed", e);
@@ -428,6 +422,7 @@ public class GodotApp extends GodotActivity {
 		}
 	}
 
+	@RequiresApi(Build.VERSION_CODES.R)
 	private String readProcessExitTrace(ApplicationExitInfo exit) {
 		try (InputStream trace = exit.getTraceInputStream()) {
 			if (trace == null) {
@@ -830,8 +825,9 @@ public class GodotApp extends GodotActivity {
 
 	private boolean hasInstallSlotProvenance(File marker, String branch) {
 		return SteamBranchInfo.installSlotKind(branch).equalsIgnoreCase(readMarkerValue(marker, "Install slot kind:"))
-			&& normalizeMarkerPath(SteamBranchInfo.installSlotDirectory(getFilesDir(), branch).getAbsolutePath()).equalsIgnoreCase(
-				normalizeMarkerPath(readMarkerValue(marker, "Install slot directory:"))
+			&& SteamBranchInfo.matchesInstallDirectory(
+				getFilesDir(), branch, getPackageName(),
+				readMarkerValue(marker, "Install slot directory:")
 			);
 	}
 
@@ -852,25 +848,6 @@ public class GodotApp extends GodotActivity {
 		}
 
 		return "";
-	}
-
-	private String normalizeMarkerPath(String path) {
-		if (path == null || path.trim().isEmpty() || path.startsWith("<")) {
-			return "";
-		}
-
-		String normalized = path.trim().replace('\\', '/');
-		while (normalized.endsWith("/") && normalized.length() > 1) {
-			normalized = normalized.substring(0, normalized.length() - 1);
-		}
-
-		String packageName = getPackageName();
-		String dataDataRoot = "/data/data/" + packageName;
-		String dataUserRoot = "/data/user/0/" + packageName;
-		if (normalized.equals(dataDataRoot) || normalized.startsWith(dataDataRoot + "/")) {
-			normalized = dataUserRoot + normalized.substring(dataDataRoot.length());
-		}
-		return normalized;
 	}
 
 	private int depotManifestCount(File marker) {
@@ -1314,7 +1291,8 @@ public class GodotApp extends GodotActivity {
 				.append(packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION))
 				.append('\n');
 			text.append("featureVulkanDeqpLevel=")
-				.append(packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_DEQP_LEVEL))
+				.append(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+					&& packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_DEQP_LEVEL))
 				.append('\n');
 		}
 		return text.toString();
@@ -1670,7 +1648,7 @@ public class GodotApp extends GodotActivity {
 			if (probe == null) {
 				probe = getFilesDir();
 			}
-			return probe.getUsableSpace();
+			return LauncherArtifactLayout.availableBytes(probe);
 		} catch (Exception e) {
 			Log.w(TAG, "Failed to query usable space for " + path, e);
 			return -1L;
@@ -1762,23 +1740,11 @@ public class GodotApp extends GodotActivity {
 	@Override
 	public void onBackPressed() {
 		if (isSteamLoginCredentialPanelVisible()) {
-			dismissSteamLoginCredentialPanelFromBack();
+			cancelSteamLoginCredentialPanel();
 			return;
 		}
 
 		super.onBackPressed();
-	}
-
-	@Override
-	public boolean dispatchKeyEvent(KeyEvent event) {
-		if (event.getKeyCode() == KeyEvent.KEYCODE_BACK
-				&& event.getAction() == KeyEvent.ACTION_UP
-				&& isSteamLoginCredentialPanelVisible()) {
-			dismissSteamLoginCredentialPanelFromBack();
-			return true;
-		}
-
-		return super.dispatchKeyEvent(event);
 	}
 
 	@Override
@@ -1829,10 +1795,9 @@ public class GodotApp extends GodotActivity {
 		focusedView.clearFocus();
 	}
 
-	private void dismissSteamLoginCredentialPanelFromBack() {
-		hideKeyboardForSteamLoginCredentialPanel();
+	private void cancelSteamLoginCredentialPanel() {
 		cancelSteamLoginCredentialAutofillSession();
-		setSteamLoginCredentialStatus("Steam login cancelled. No password was stored.");
+		setSteamLoginCredentialStatus(getString(R.string.steam_login_cancelled));
 		hideSteamLoginCredentialPanel();
 	}
 
@@ -1872,7 +1837,7 @@ public class GodotApp extends GodotActivity {
 		card.setBackground(cardBackground);
 
 		TextView title = new TextView(this);
-		title.setText("Steam login");
+		title.setText(R.string.steam_login);
 		title.setTextColor(Color.WHITE);
 		title.setTextSize(shortHeightCredentialLayout ? 20 : 22);
 		title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1880,15 +1845,15 @@ public class GodotApp extends GodotActivity {
 
 		TextView subtitle = new TextView(this);
 		subtitle.setText(shortHeightCredentialLayout
-			? "Use Android password suggestions here. Credentials clear after one Steam handoff."
-			: "Choose a saved Steam credential if Android, Samsung, or Google offers it here. Credentials are handed to SteamKit once, then cleared.");
+			? getString(R.string.steam_login_info_short)
+			: getString(R.string.steam_login_info));
 		subtitle.setTextColor(Color.rgb(188, 201, 213));
 		subtitle.setTextSize(shortHeightCredentialLayout ? 11 : 12);
 		subtitle.setPadding(0, dp(shortHeightCredentialLayout ? 2 : 4), 0, dp(shortHeightCredentialLayout ? 4 : 8));
 		card.addView(subtitle);
 
 		TextView trust = new TextView(this);
-		trust.setText(shortHeightCredentialLayout ? "Not stored by StS2 Launcher." : "Steam password is never stored by StS2 Launcher.");
+		trust.setText(shortHeightCredentialLayout ? getString(R.string.steam_login_storage_short) : getString(R.string.steam_login_storage));
 		trust.setTextColor(Color.rgb(35, 225, 240));
 		trust.setTextSize(12);
 		trust.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1903,8 +1868,8 @@ public class GodotApp extends GodotActivity {
 		card.addView(steamLoginCredentialStatusText);
 
 		steamLoginCredentialUsernameField = new SteamLoginCredentialEditText(this, STEAM_CREDENTIAL_WEB_DOMAIN_STORE);
-		steamLoginCredentialUsernameField.setContentDescription("Steam username");
-		steamLoginCredentialUsernameField.setHint("Steam username or email");
+		steamLoginCredentialUsernameField.setContentDescription(getString(R.string.steam_login_username));
+		steamLoginCredentialUsernameField.setHint(R.string.steam_login_user_hint);
 		steamLoginCredentialUsernameField.setSingleLine(true);
 		steamLoginCredentialUsernameField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
 		steamLoginCredentialUsernameField.setImeOptions(EditorInfo.IME_ACTION_NEXT);
@@ -1923,11 +1888,11 @@ public class GodotApp extends GodotActivity {
 				requestSteamLoginCredentialAutofillField(steamLoginCredentialUsernameField);
 			}
 		});
-		configureCredentialField(steamLoginCredentialUsernameField, View.AUTOFILL_HINT_USERNAME);
+		configureCredentialField(steamLoginCredentialUsernameField);
 
 		steamLoginCredentialNextPasswordButton = new Button(this);
-		steamLoginCredentialNextPasswordButton.setText("Next");
-		steamLoginCredentialNextPasswordButton.setContentDescription("Move to Steam password field");
+		steamLoginCredentialNextPasswordButton.setText(R.string.steam_login_next);
+		steamLoginCredentialNextPasswordButton.setContentDescription(getString(R.string.steam_login_next_description));
 		styleSteamLoginCredentialButton(steamLoginCredentialNextPasswordButton, false);
 		steamLoginCredentialNextPasswordButton.setOnClickListener(v -> focusSteamLoginPasswordField());
 
@@ -1937,8 +1902,8 @@ public class GodotApp extends GodotActivity {
 		card.addView(usernameRow, credentialGroupLayoutParams(fieldGroupMarginDp));
 
 		steamLoginCredentialPasswordField = new SteamLoginCredentialEditText(this, STEAM_CREDENTIAL_WEB_DOMAIN_STORE);
-		steamLoginCredentialPasswordField.setContentDescription("Steam password");
-		steamLoginCredentialPasswordField.setHint("Steam password");
+		steamLoginCredentialPasswordField.setContentDescription(getString(R.string.steam_login_password));
+		steamLoginCredentialPasswordField.setHint(R.string.steam_login_password);
 		steamLoginCredentialPasswordField.setSingleLine(true);
 		steamLoginCredentialPasswordField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
 		steamLoginCredentialPasswordField.setImeOptions(EditorInfo.IME_ACTION_DONE);
@@ -1955,11 +1920,15 @@ public class GodotApp extends GodotActivity {
 				requestSteamLoginCredentialAutofillField(steamLoginCredentialPasswordField);
 			}
 		});
-		configureCredentialField(steamLoginCredentialPasswordField, View.AUTOFILL_HINT_PASSWORD);
+		configureCredentialField(steamLoginCredentialPasswordField);
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+			steamLoginCredentialUsernameField.setAutofillHints(View.AUTOFILL_HINT_USERNAME);
+			steamLoginCredentialPasswordField.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
+		}
 
 		steamLoginCredentialPasswordVisibilityButton = new Button(this);
-		steamLoginCredentialPasswordVisibilityButton.setText("Show password");
-		steamLoginCredentialPasswordVisibilityButton.setContentDescription("Show or hide Steam password while typing");
+		steamLoginCredentialPasswordVisibilityButton.setText(R.string.steam_login_show_password);
+		steamLoginCredentialPasswordVisibilityButton.setContentDescription(getString(R.string.steam_login_show_description));
 		styleSteamLoginCredentialButton(steamLoginCredentialPasswordVisibilityButton, false);
 		steamLoginCredentialPasswordVisibilityButton.setOnClickListener(v -> toggleSteamLoginCredentialPasswordVisibility());
 
@@ -1974,21 +1943,17 @@ public class GodotApp extends GodotActivity {
 		buttons.setPadding(0, dp(shortHeightCredentialLayout ? 8 : (wideCredentialLayout ? 10 : 8)), 0, 0);
 
 		steamLoginCredentialSubmitButton = new Button(this);
-		steamLoginCredentialSubmitButton.setText("Sign in with Steam");
-		steamLoginCredentialSubmitButton.setContentDescription("Sign in with Steam");
+		steamLoginCredentialSubmitButton.setText(R.string.steam_login_submit);
+		steamLoginCredentialSubmitButton.setContentDescription(getString(R.string.steam_login_submit));
 		styleSteamLoginCredentialButton(steamLoginCredentialSubmitButton, true);
 		steamLoginCredentialSubmitButton.setOnClickListener(v -> submitSteamLoginCredentials());
 		buttons.addView(steamLoginCredentialSubmitButton, credentialSubmitButtonLayoutParams(wideCredentialLayout));
 
 		steamLoginCredentialCancelButton = new Button(this);
-		steamLoginCredentialCancelButton.setText("Cancel");
-		steamLoginCredentialCancelButton.setContentDescription("Cancel Steam login");
+		steamLoginCredentialCancelButton.setText(R.string.steam_login_cancel);
+		steamLoginCredentialCancelButton.setContentDescription(getString(R.string.steam_login_cancel_description));
 		styleSteamLoginCredentialButton(steamLoginCredentialCancelButton, false);
-		steamLoginCredentialCancelButton.setOnClickListener(v -> {
-			cancelSteamLoginCredentialAutofillSession();
-			setSteamLoginCredentialStatus("Steam login cancelled. No password was stored.");
-			hideSteamLoginCredentialPanel();
-		});
+		steamLoginCredentialCancelButton.setOnClickListener(v -> cancelSteamLoginCredentialPanel());
 		buttons.addView(steamLoginCredentialCancelButton, credentialCancelButtonLayoutParams(wideCredentialLayout));
 		card.addView(buttons);
 
@@ -2122,8 +2087,8 @@ public class GodotApp extends GodotActivity {
 
 	private String steamLoginCredentialDefaultStatusText(boolean shortHeightLayout) {
 		return shortHeightLayout
-			? "Password-manager suggestions requested for both fields."
-			: "Password-manager suggestions are requested for both fields when the provider supports Steam.";
+			? getString(R.string.steam_login_request_short)
+			: getString(R.string.steam_login_request);
 	}
 
 	private String steamLoginCredentialShownStatusText() {
@@ -2132,8 +2097,8 @@ public class GodotApp extends GodotActivity {
 
 	private String steamLoginCredentialShownStatusText(boolean shortHeightLayout) {
 		return shortHeightLayout
-			? "Android password suggestions may appear here."
-			: "Android password suggestions may appear when your provider recognizes Steam.";
+			? getString(R.string.steam_login_suggestions_short)
+			: getString(R.string.steam_login_suggestions);
 	}
 
 	private String translateSteamLoginCredentialStatusForLayout(String status, boolean shortHeightLayout) {
@@ -2163,7 +2128,7 @@ public class GodotApp extends GodotActivity {
 		return row;
 	}
 
-	private void configureCredentialField(EditText field, String autofillHint) {
+	private void configureCredentialField(EditText field) {
 		field.setTextColor(Color.WHITE);
 		field.setHintTextColor(Color.rgb(136, 151, 166));
 		field.setTextSize(17);
@@ -2179,7 +2144,6 @@ public class GodotApp extends GodotActivity {
 		background.setStroke(dp(1), Color.rgb(62, 126, 148));
 		field.setBackground(background);
 		if (android.os.Build.VERSION.SDK_INT >= 26) {
-			field.setAutofillHints(autofillHint);
 			field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
 		}
 	}
@@ -2293,21 +2257,21 @@ public class GodotApp extends GodotActivity {
 		String username = steamLoginCredentialUsernameField == null ? "" : steamLoginCredentialUsernameField.getText().toString().trim();
 		String password = steamLoginCredentialPasswordField == null ? "" : steamLoginCredentialPasswordField.getText().toString();
 		if (username.isEmpty()) {
-			setSteamLoginCredentialStatus("Enter your Steam username to continue.");
-			steamLoginCredentialUsernameField.setError("Enter your Steam username");
+			setSteamLoginCredentialStatus(getString(R.string.steam_login_user_required));
+			steamLoginCredentialUsernameField.setError(getString(R.string.steam_login_user_error));
 			steamLoginCredentialUsernameField.requestFocus();
 			scheduleSteamLoginCredentialFocusScroll(steamLoginCredentialUsernameField);
 			return;
 		}
 		if (password.isEmpty()) {
-			setSteamLoginCredentialStatus("Enter your Steam password to continue.");
-			steamLoginCredentialPasswordField.setError("Enter your Steam password");
+			setSteamLoginCredentialStatus(getString(R.string.steam_login_password_required));
+			steamLoginCredentialPasswordField.setError(getString(R.string.steam_login_password_error));
 			steamLoginCredentialPasswordField.requestFocus();
 			scheduleSteamLoginCredentialFocusScroll(steamLoginCredentialPasswordField);
 			return;
 		}
 
-		setSteamLoginCredentialStatus("Submitting to Steam. StS2 Launcher is clearing these fields now.");
+		setSteamLoginCredentialStatus(getString(R.string.steam_login_submitting));
 		cancelSteamLoginCredentialAutofillSession();
 		synchronized (steamLoginCredentialLock) {
 			pendingSteamLoginCredentialUsername = username;
@@ -2353,8 +2317,8 @@ public class GodotApp extends GodotActivity {
 			);
 		}
 		if (steamLoginCredentialPasswordVisibilityButton != null) {
-			steamLoginCredentialPasswordVisibilityButton.setText(visible ? "Hide password" : "Show password");
-			steamLoginCredentialPasswordVisibilityButton.setContentDescription(visible ? "Hide Steam password" : "Show Steam password while typing");
+			steamLoginCredentialPasswordVisibilityButton.setText(visible ? R.string.steam_login_hide_password : R.string.steam_login_show_password);
+			steamLoginCredentialPasswordVisibilityButton.setContentDescription(visible ? getString(R.string.steam_login_hide_description) : getString(R.string.steam_login_show_description));
 		}
 	}
 
@@ -2392,7 +2356,7 @@ public class GodotApp extends GodotActivity {
 			inputMethodManager.showSoftInput(steamLoginCredentialPasswordField, InputMethodManager.SHOW_IMPLICIT);
 		}
 		requestSteamLoginCredentialAutofillField(steamLoginCredentialPasswordField);
-		setSteamLoginCredentialStatus("Enter your Steam password. StS2 Launcher will clear it after handoff.");
+		setSteamLoginCredentialStatus(getString(R.string.steam_login_password_prompt));
 	}
 
 	private void setSteamLoginCredentialStatus(String text) {

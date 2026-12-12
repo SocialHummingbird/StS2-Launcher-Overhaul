@@ -2745,22 +2745,12 @@ final class AndroidAssemblyBootstrapper {
 		return false;
 	}
 
-	private boolean hasInstallSlotProvenance(
-		File marker,
-		String branch
-	) {
-		return SteamBranchInfo.installSlotKind(branch).equalsIgnoreCase(
-			readMarkerValue(marker, "Install slot kind:")
-		) && normalizeMarkerPath(
-			SteamBranchInfo.installSlotDirectory(
-				environment.filesDirectory(),
-				branch
-			).getAbsolutePath()
-		).equalsIgnoreCase(
-			normalizeMarkerPath(
+	private boolean hasInstallSlotProvenance(File marker, String branch) {
+		return SteamBranchInfo.installSlotKind(branch).equalsIgnoreCase(readMarkerValue(marker, "Install slot kind:"))
+			&& SteamBranchInfo.matchesInstallDirectory(
+				environment.filesDirectory(), branch, environment.packageName(),
 				readMarkerValue(marker, "Install slot directory:")
-			)
-		);
+			);
 	}
 
 	private boolean hasBranchIntegrityProvenance(File marker) {
@@ -2844,31 +2834,6 @@ final class AndroidAssemblyBootstrapper {
 			);
 			return 0;
 		}
-	}
-
-	private String normalizeMarkerPath(String path) {
-		if (
-			path == null
-				|| path.trim().isEmpty()
-				|| path.startsWith("<")
-		) {
-			return "";
-		}
-		String normalized = path.trim().replace('\\', '/');
-		while (normalized.endsWith("/") && normalized.length() > 1) {
-			normalized = normalized.substring(0, normalized.length() - 1);
-		}
-		String packageName = environment.packageName();
-		String dataDataRoot = "/data/data/" + packageName;
-		String dataUserRoot = "/data/user/0/" + packageName;
-		if (
-			normalized.equals(dataDataRoot)
-				|| normalized.startsWith(dataDataRoot + "/")
-		) {
-			normalized =
-				dataUserRoot + normalized.substring(dataDataRoot.length());
-		}
-		return normalized;
 	}
 
 	private String readSmallTextFile(File file, int maxBytes) {
@@ -3142,7 +3107,7 @@ final class AndroidAssemblyBootstrapper {
 
 		@Override
 		public long usableSpaceBytes() {
-			return filesDirectory().getUsableSpace();
+			return LauncherArtifactLayout.availableBytes(filesDirectory());
 		}
 
 		@Override

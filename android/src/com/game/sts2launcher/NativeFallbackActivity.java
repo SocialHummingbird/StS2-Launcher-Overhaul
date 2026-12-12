@@ -254,30 +254,32 @@ public class NativeFallbackActivity extends Activity {
 		}
 
 		Button copyButton = new Button(this);
-		copyButton.setText("Copy diagnostics");
+		copyButton.setText(R.string.fallback_copy);
 		styleActionButton(copyButton, Color.rgb(40, 78, 92), Color.rgb(105, 220, 235), Color.rgb(230, 248, 248));
 		copyButton.setOnClickListener(v -> copyDiagnostics(this.diagnosticsText));
 		addActionButton(firstActionTarget, copyButton, landscape, 0);
 
 		Button restartButton = new Button(this);
-		restartButton.setText("Restart launcher");
+		restartButton.setText(R.string.fallback_restart);
 		styleActionButton(restartButton, Color.rgb(42, 58, 76), Color.rgb(120, 168, 210), Color.rgb(235, 244, 250));
 		restartButton.setOnClickListener(v -> restartApp());
 		addActionButton(firstActionTarget, restartButton, landscape, 8);
 
 		Button clearButton = new Button(this);
-		clearButton.setText("Repair selected branch");
+		clearButton.setText(R.string.fallback_repair);
 		styleActionButton(clearButton, Color.rgb(82, 48, 28), Color.rgb(245, 150, 70), Color.rgb(255, 236, 220));
 		clearButton.setOnClickListener(v -> startSelectedBranchRecovery(clearButton));
 		addActionButton(secondActionTarget, clearButton, landscape, compactActionRows ? 0 : 8);
 
 		final Button detailsButton = new Button(this);
-		detailsButton.setText(landscape ? "Diagnostics" : "Show diagnostics");
+		detailsButton.setText(landscape ? R.string.fallback_diagnostics : R.string.fallback_show);
 		styleActionButton(detailsButton, Color.rgb(34, 48, 56), Color.rgb(120, 176, 190), Color.rgb(230, 248, 248));
 		detailsButton.setOnClickListener(v -> {
 			boolean show = diagnosticsView.getVisibility() != View.VISIBLE;
 			diagnosticsView.setVisibility(show ? View.VISIBLE : View.GONE);
-			detailsButton.setText(show ? (landscape ? "Hide" : "Hide diagnostics") : (landscape ? "Diagnostics" : "Show diagnostics"));
+			detailsButton.setText(show
+				? (landscape ? R.string.fallback_hide : R.string.fallback_hide_diagnostics)
+				: (landscape ? R.string.fallback_diagnostics : R.string.fallback_show));
 		});
 		addActionButton(secondActionTarget, detailsButton, landscape, 8);
 
@@ -642,8 +644,9 @@ public class NativeFallbackActivity extends Activity {
 
 	private boolean hasInstallSlotProvenance(File marker, String branch) {
 		return SteamBranchInfo.installSlotKind(branch).equalsIgnoreCase(readMarkerValue(marker, "Install slot kind:"))
-			&& normalizeMarkerPath(SteamBranchInfo.installSlotDirectory(getFilesDir(), branch).getAbsolutePath()).equalsIgnoreCase(
-				normalizeMarkerPath(readMarkerValue(marker, "Install slot directory:"))
+			&& SteamBranchInfo.matchesInstallDirectory(
+				getFilesDir(), branch, getPackageName(),
+				readMarkerValue(marker, "Install slot directory:")
 			);
 	}
 
@@ -664,25 +667,6 @@ public class NativeFallbackActivity extends Activity {
 		}
 
 		return "";
-	}
-
-	private String normalizeMarkerPath(String path) {
-		if (path == null || path.trim().isEmpty() || path.startsWith("<")) {
-			return "";
-		}
-
-		String normalized = path.trim().replace('\\', '/');
-		while (normalized.endsWith("/") && normalized.length() > 1) {
-			normalized = normalized.substring(0, normalized.length() - 1);
-		}
-
-		String packageName = getPackageName();
-		String dataDataRoot = "/data/data/" + packageName;
-		String dataUserRoot = "/data/user/0/" + packageName;
-		if (normalized.equals(dataDataRoot) || normalized.startsWith(dataDataRoot + "/")) {
-			normalized = dataUserRoot + normalized.substring(dataDataRoot.length());
-		}
-		return normalized;
 	}
 
 	private int depotManifestCount(File marker) {

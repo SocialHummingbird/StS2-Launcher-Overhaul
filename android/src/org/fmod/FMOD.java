@@ -1,14 +1,16 @@
 package org.fmod;
 
+import android.app.Application;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
 import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.os.Build;
 
 public final class FMOD {
 	private static boolean initialized;
-	private static Context context;
+	private static Application application;
 
 	static {
 		System.loadLibrary("fmod");
@@ -19,7 +21,7 @@ public final class FMOD {
 	}
 
 	public static void init(Context context) {
-		FMOD.context = context == null ? null : context.getApplicationContext();
+		application = context == null ? null : (Application) context.getApplicationContext();
 		nativeInit(context);
 		initialized = true;
 	}
@@ -29,7 +31,7 @@ public final class FMOD {
 			nativeClose();
 		} finally {
 			initialized = false;
-			context = null;
+			application = null;
 		}
 	}
 
@@ -38,12 +40,12 @@ public final class FMOD {
 	}
 
 	public static AssetManager getAssetManager() {
-		Context activeContext = context;
+		Application activeContext = application;
 		return activeContext == null ? null : activeContext.getAssets();
 	}
 
 	public static boolean supportsLowLatency() {
-		Context activeContext = context;
+		Application activeContext = application;
 		return activeContext != null
 			&& activeContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_AUDIO_LOW_LATENCY);
 	}
@@ -53,7 +55,9 @@ public final class FMOD {
 	}
 
 	public static AudioDeviceInfo[] getAudioDevices(int flags) {
-		return AudioDevice.getAudioDevices(flags);
+		Application app = application;
+		AudioManager audio = app == null ? null : app.getSystemService(AudioManager.class);
+		return audio == null ? new AudioDeviceInfo[0] : audio.getDevices(flags);
 	}
 
 	private static native void nativeInit(Context context);

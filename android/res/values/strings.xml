@@ -1,4 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 	<string name="sts2_boot_wordmark" translatable="false">LAUNCHER</string>
+
+	<string name="steam_login">Steam login</string>
+	<string name="steam_login_info_short">Use Android password suggestions here. Credentials clear after one Steam handoff.</string>
+	<string name="steam_login_info">Choose a saved Steam credential if Android, Samsung, or Google offers it here. Credentials are handed to SteamKit once, then cleared.</string>
+	<string name="steam_login_storage_short">Not stored by StS2 Launcher.</string>
+	<string name="steam_login_storage">Steam password is never stored by StS2 Launcher.</string>
+	<string name="steam_login_username">Steam username</string>
+	<string name="steam_login_user_hint">Steam username or email</string>
+	<string name="steam_login_next">Next</string>
+	<string name="steam_login_next_description">Move to Steam password field</string>
+	<string name="steam_login_password">Steam password</string>
+	<string name="steam_login_show_password">Show password</string>
+	<string name="steam_login_hide_password">Hide password</string>
+	<string name="steam_login_show_description">Show Steam password while typing</string>
+	<string name="steam_login_hide_description">Hide Steam password</string>
+	<string name="steam_login_submit">Sign in with Steam</string>
+	<string name="steam_login_cancel">Cancel</string>
+	<string name="steam_login_cancel_description">Cancel Steam login</string>
+	<string name="steam_login_cancelled">Steam login cancelled. No password was stored.</string>
+	<string name="steam_login_request_short">Password-manager suggestions requested for both fields.</string>
+	<string name="steam_login_request">Password-manager suggestions are requested for both fields when the provider supports Steam.</string>
+	<string name="steam_login_suggestions_short">Android password suggestions may appear here.</string>
+	<string name="steam_login_suggestions">Android password suggestions may appear when your provider recognizes Steam.</string>
+	<string name="steam_login_user_required">Enter your Steam username to continue.</string>
+	<string name="steam_login_user_error">Enter your Steam username</string>
+	<string name="steam_login_password_required">Enter your Steam password to continue.</string>
+	<string name="steam_login_password_error">Enter your Steam password</string>
+	<string name="steam_login_submitting">Submitting to Steam. StS2 Launcher is clearing these fields now.</string>
+	<string name="steam_login_password_prompt">Enter your Steam password. StS2 Launcher will clear it after handoff.</string>
+
+	<string name="fallback_copy">Copy diagnostics</string>
+	<string name="fallback_restart">Restart launcher</string>
+	<string name="fallback_repair">Repair selected branch</string>
+	<string name="fallback_diagnostics">Diagnostics</string>
+	<string name="fallback_show">Show diagnostics</string>
+	<string name="fallback_hide">Hide</string>
+	<string name="fallback_hide_diagnostics">Hide diagnostics</string>
 </resources>

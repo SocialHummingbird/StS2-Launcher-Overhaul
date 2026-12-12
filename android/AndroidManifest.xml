@@ -33,19 +33,21 @@
   <application
     android:label="StS2 Launcher"
     android:allowBackup="false"
+    android:fullBackupContent="false"
+    android:dataExtractionRules="@xml/data_extraction_rules"
     android:icon="@drawable/ic_launcher"
     android:appCategory="game"
     android:isGame="true"
-    android:hasFragileUserData="false"
     android:requestLegacyExternalStorage="true"
     android:usesCleartextTraffic="true"
+    tools:targetApi="26"
     tools:ignore="GoogleAppIndexingWarning"
   >
     <profileable android:shell="true" android:enabled="true" tools:targetApi="29" />
 
+    <!-- fullSensor allows all four rotations. Only game startup requests landscape. -->
     <activity
       android:name=".LauncherActivity"
-      android:label="StS2 Launcher"
       android:theme="@style/LauncherRoutingSplashTheme"
       android:launchMode="singleTop"
       android:excludeFromRecents="false"
@@ -54,7 +56,7 @@
       android:windowSoftInputMode="adjustResize"
       android:configChanges="layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode"
       android:resizeableActivity="true"
-      tools:ignore="UnusedAttribute"
+      tools:ignore="DiscouragedApi"
     >
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
@@ -64,7 +66,6 @@
     </activity>
     <activity
       android:name=".GodotApp"
-      android:label="StS2 Launcher"
       android:theme="@style/GodotAppSplashTheme"
       android:launchMode="singleTop"
       android:excludeFromRecents="false"
@@ -73,18 +74,17 @@
       android:windowSoftInputMode="adjustResize"
       android:configChanges="layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode"
       android:resizeableActivity="true"
-      tools:ignore="UnusedAttribute"
+      tools:ignore="DiscouragedApi"
     />
     <activity
       android:name=".NativeFallbackActivity"
-      android:label="StS2 Launcher"
-      android:theme="@style/NativeFallbackSplashTheme"
+      android:theme="@style/LauncherRoutingSplashTheme"
       android:launchMode="singleTop"
       android:excludeFromRecents="false"
       android:exported="false"
       android:screenOrientation="fullSensor"
       android:resizeableActivity="true"
-      tools:ignore="UnusedAttribute"
+      tools:ignore="DiscouragedApi"
     />
     <provider
       android:name="androidx.core.content.FileProvider"

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<style name="LauncherWindow" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+		<item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+	</style>
+
+	<style name="LauncherSplash" parent="Theme.SplashScreen">
+		<item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+	</style>
+</resources>

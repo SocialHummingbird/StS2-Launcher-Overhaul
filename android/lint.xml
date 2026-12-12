@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- The bundled Godot expansion downloader is inactive. Steam downloads do not use it. -->
+    <issue id="NotificationPermission">
+        <ignore regexp="com\.google\.android\.vending\.expansion\.downloader\.SystemFacade" />
+    </issue>
+    <!-- The .NET proxy calls SslStream validation and throws on a rejected certificate. -->
+    <issue id="CustomX509TrustManager">
+        <ignore path="src/main/java/net/dot/android/crypto/DotnetProxyTrustManager.java" />
+    </issue>
+</lint>
