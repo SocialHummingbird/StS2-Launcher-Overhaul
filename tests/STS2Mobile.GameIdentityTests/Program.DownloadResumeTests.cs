@@ -203,12 +203,15 @@ internal static partial class Program
         DepotDownloadStaging.SaveManifestAsync(root, manifest, CancellationToken.None).GetAwaiter().GetResult();
     }
 
+    private static LauncherDownloadLifetime DownloadLifetime(LauncherModel model)
+        => (LauncherDownloadLifetime)typeof(LauncherModel)
+            .GetField("_downloadLifetime", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(model)!;
+
     private static void DownloadModelRejectsOverlapWithoutReleasingUi()
     {
         using var fixture = CreateReadinessFixture(AndroidPckPreparationVersions.V2, ManagedReadinessEntries());
         using var model = new LauncherModel(fixture.DataDir);
-        var lifetime = (LauncherDownloadLifetime)typeof(LauncherModel)
-            .GetField("_downloadLifetime", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(model)!;
+        var lifetime = DownloadLifetime(model);
         var drain = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var active = lifetime.TryRunAsync(_ => drain.Task, pausable: true)!;
         var failed = 0;
@@ -228,34 +231,23 @@ internal static partial class Program
 
     private static void DownloadModelQueuedCallbacksAreInvalidated()
     {
-        var bind = typeof(LauncherModel).GetMethod("BindCurrentDownloadCallback", BindingFlags.Instance | BindingFlags.NonPublic);
-        True(bind != null, "Queued download UI callbacks must retain the generation that produced them.");
-        foreach (var action in new[] { "reset", "retry", "dispose" })
-        {
-            using var fixture = GameInstallFixture.Create();
-            using var model = new LauncherModel(fixture.DataDir);
-            var applied = 0;
-            var queued = (Action)bind!.Invoke(model, new object[] { new Action(() => applied++) })!;
-            switch (action)
-            {
-                case "reset": model.ResetGameFilesForRedownloadAsync(fixture.Branch).GetAwaiter().GetResult(); break;
-                case "retry":
-                    var lifetime = (LauncherDownloadLifetime)typeof(LauncherModel)
-                        .GetField("_downloadLifetime", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(model)!;
-                    var drain = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                    var worker = lifetime.TryRunAsync(_ => drain.Task, pausable: true)!;
-                    var retry = model.RetryAsync();
-                    queued();
-                    Equal(0, applied, "Retry must invalidate an old queued callback before its worker has drained.");
-                    var disposal = model.DisposeAsync();
-                    drain.SetResult(true);
-                    Task.WhenAll(worker, retry, disposal).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
-                    break;
-                case "dispose": model.DisposeAsync().GetAwaiter().GetResult(); break;
-            }
-            queued();
-            Equal(0, applied, $"A queued old download callback must be ignored after {action} supersedes it.");
-        }
+        using var fixture = GameInstallFixture.Create();
+        using var model = new LauncherModel(fixture.DataDir);
+        var applied = 0;
+        var original = model.BindCurrentDownloadCallback(() => applied++);
+        original();
+        Equal(1, applied, "A live download callback must reach the UI.");
+
+        model.ResetGameFilesForRedownloadAsync(fixture.Branch).GetAwaiter().GetResult();
+        original();
+        Equal(1, applied, "Reset must invalidate the old callback.");
+        var current = model.BindCurrentDownloadCallback(() => applied++);
+        current();
+        Equal(2, applied, "Reset must allow the new download to update the UI.");
+
+        model.DisposeAsync().GetAwaiter().GetResult();
+        current();
+        Equal(2, applied, "Disposal must invalidate the current callback.");
     }
 
     private static void DownloadModelResetWaitsForOwnedWorker()
@@ -265,8 +257,7 @@ internal static partial class Program
     {
         using var fixture = GameInstallFixture.Create();
         using var model = new LauncherModel(fixture.DataDir);
-        var lifetime = (LauncherDownloadLifetime)typeof(LauncherModel)
-            .GetField("_downloadLifetime", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(model)!;
+        var lifetime = DownloadLifetime(model);
         var drain = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         CancellationToken token = default;
         var worker = lifetime.TryRunAsync(async value => { token = value; await drain.Task; }, pausable: true)!;
@@ -293,16 +284,21 @@ internal static partial class Program
     {
         using var fixture = GameInstallFixture.Create();
         using var model = new LauncherModel(fixture.DataDir);
-        var lifetime = (LauncherDownloadLifetime)typeof(LauncherModel)
-            .GetField("_downloadLifetime", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(model)!;
+        var lifetime = DownloadLifetime(model);
+        var applied = 0;
+        var queued = model.BindCurrentDownloadCallback(() => applied++);
         var drain = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var worker = lifetime.TryRunAsync(_ => drain.Task, pausable: true)!;
         var retry = model.RetryAsync();
+        queued();
+        var appliedBeforeDrain = applied;
         var disposal = model.DisposeAsync();
         drain.SetResult(true);
         await Task.WhenAll(worker, retry, disposal).WaitAsync(TimeSpan.FromSeconds(10));
-        object? result = await retry;
-        True(result == null, "A pending retry superseded by disposal must not restart session flow or update launcher UI.");
+        Equal(0, appliedBeforeDrain, "A retry must discard old callbacks before the worker drains.");
+        queued();
+        Equal(0, applied, "The old callback must stay invalid after the retry drains.");
+        True(await retry == null, "Disposal must prevent a pending retry from restarting the session.");
     }
 
     private static void DownloadModelTimeoutReportsFailure()
@@ -337,17 +333,14 @@ internal static partial class Program
         cancellation.Cancel();
         cancellation.Dispose();
         var failed = 0;
-        var paused = 0;
+        var pausedBranches = new System.Collections.Generic.List<string>();
         model.DownloadFailed += _ => failed++;
-        model.DownloadCancelled += branch =>
-        {
-            Equal(fixture.Branch, branch, "A requested pause must identify the operation's branch.");
-            paused++;
-        };
+        model.DownloadCancelled += pausedBranches.Add;
 
         CompleteDownloadTerminalForTest(model, fixture.Branch, Task.FromCanceled(token), token);
 
-        Equal(1, paused, "A cancelled owning token must still report pause after its CTS has been disposed by worker cleanup.");
+        Equal(1, pausedBranches.Count, "A cancelled owning token must still report pause after worker cleanup.");
+        Equal(fixture.Branch, pausedBranches[0], "A requested pause must identify the operation's branch.");
         Equal(0, failed, "A requested pause must not report a transfer failure.");
     }
 

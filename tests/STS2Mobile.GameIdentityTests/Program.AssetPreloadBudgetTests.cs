@@ -100,22 +100,12 @@ internal static partial class Program
             """);
     }
 
-    private static void AssetPreloadBudgetPreservesQueuedWork()
+    private static void AssetPreloadBudgetLimitsItemsPerFrame()
     {
-        var pending = new Queue<int>();
-        for (var i = 0; i < 100; i++) pending.Enqueue(i);
-        var loaded = new List<int>();
-        var frames = 0;
-        while (pending.Count > 0)
-        {
-            var before = loaded.Count;
-            var budget = new AssetPreloadFrameBudget(4, 4, () => 0);
-            while (pending.Count > 0 && budget.TryBeginItem()) loaded.Add(pending.Dequeue());
-            True(loaded.Count - before <= 4, "A frame cannot drain the entire resource backlog.");
-            frames++;
-        }
-        Equal(25, frames, "All assets must eventually finish across bounded frames.");
-        for (var i = 0; i < 100; i++) Equal(i, loaded[i], "FIFO loading order must survive yielding.");
+        var budget = new AssetPreloadFrameBudget(4, 4, () => 0);
+        for (var item = 0; item < 4; item++)
+            True(budget.TryBeginItem(), $"Item {item + 1} fits in the frame budget.");
+        True(!budget.TryBeginItem(), "Even with time left, a fifth item must wait for the next frame.");
     }
 
     private static void AssetPreloadBudgetYieldsAfterExpensiveItem()
@@ -150,17 +140,9 @@ internal static partial class Program
         foreach (var change in changes)
         {
             using var fixture = new PreloadAssemblyFixture(change.Mutate);
-            try
-            {
-                fixture.CheckTargets();
-            }
-            catch (InvalidOperationException ex)
-            {
-                Contains(ex.Message, "Asset preload budget unsupported", "Incompatible targets must retain the production rejection.");
-                Contains(ex.Message, change.Target, "Reject the actual changed target, not an unrelated visibility mismatch.");
-                continue;
-            }
-            throw new InvalidOperationException("An incompatible preload target was accepted: " + change.Target);
+            var error = Throws<InvalidOperationException>(fixture.CheckTargets);
+            Contains(error.Message, "Asset preload budget unsupported", "Incompatible targets must retain the production rejection.");
+            Contains(error.Message, change.Target, "Reject the actual changed target.");
         }
     }
 

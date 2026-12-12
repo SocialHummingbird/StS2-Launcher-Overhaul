@@ -169,7 +169,7 @@ internal static partial class Program
             ("authentication retry accepts first connection", AuthRetryAcceptsFirstConnection),
             ("authentication retry bounds start failures", AuthRetryBoundsStartFailures),
             ("session completion rejects stale attempts", SessionCompletionRejectsStaleAttempt),
-            ("asset preload budget preserves queued work", AssetPreloadBudgetPreservesQueuedWork),
+            ("asset preload budget limits items per frame", AssetPreloadBudgetLimitsItemsPerFrame),
             ("asset preload budget yields after expensive resource", AssetPreloadBudgetYieldsAfterExpensiveItem),
             ("asset preload patch targets preserve original visibility", AssetPreloadPatchTargetsPreserveVisibility),
             ("asset preload patch rejects changed target shapes", AssetPreloadPatchTargetsRejectChangedShape),
@@ -213,8 +213,7 @@ internal static partial class Program
             ("read-only identity rejects stale PCK cache", ReadOnlyIdentityRejectsStalePckCache),
             ("read-only identity detects source change on PCK cache hit", ReadOnlyIdentityDetectsSourceChangeOnPckCacheHit),
             ("changed PCK at same path", ChangedPckAtSamePath),
-            ("changed DLL at same path", ChangedDllAtSamePath),
-            ("changed DLL with same size and timestamp", ChangedDllWithSameSizeAndTimestamp),
+            ("changed DLL at same path with same size and timestamp", ChangedDllWithSameSizeAndTimestamp),
             ("readiness cache uses authoritative identity", ReadinessCacheUsesAuthoritativeIdentity),
             ("legacy PCK cache and identity evidence rejected", LegacyCacheAndEvidenceRejected),
             ("branch normalization", BranchNormalization),
@@ -364,17 +363,6 @@ internal static partial class Program
         NotEqual(before.PckSha256, after.PckSha256, "A changed PCK must change current identity.");
         NotEqual(before.InstallGeneration, after.InstallGeneration, "A completed update must change install generation.");
         Equal(1, hasher.CountFor(fixture.PckPath), "The old generation's PCK cache must not be reused.");
-    }
-
-    private static void ChangedDllAtSamePath()
-    {
-        using var fixture = GameInstallFixture.Create();
-        var before = GameIdentityReader.ReadInstalled(fixture.DataDir, fixture.Branch);
-        fixture.WriteSourceAssembly("source-generation-two");
-        fixture.CompleteGeneration(1002);
-        var after = GameIdentityReader.ReadInstalled(fixture.DataDir, fixture.Branch);
-
-        NotEqual(before.SourceAssemblySha256, after.SourceAssemblySha256, "A changed sts2.dll must change current identity.");
     }
 
     private static void ChangedDllWithSameSizeAndTimestamp()
