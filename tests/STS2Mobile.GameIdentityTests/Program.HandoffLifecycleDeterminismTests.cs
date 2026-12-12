@@ -4,20 +4,25 @@ namespace STS2Mobile.GameIdentityTests;
 
 internal static partial class Program
 {
-    private static void HandoffLifecycleBackgroundResumeBeforeReadiness()
+    private static void HandoffFocusBeforeReadiness()
     {
         var owner = NewPendingHandoff(out var overlay);
-
-        True(!owner.ObserveVisibility(HandoffAttemptA, false, false), "Initial background state is idempotent.");
+        // The paused Android window can still report focus before it resumes.
+        owner.ObserveVisibility(HandoffAttemptA, false, true);
+        Equal(LauncherHandoffState.HandoffPending, owner.Capture().State, "Paused focus cannot expose the game.");
+        owner.ObserveVisibility(HandoffAttemptA, false, false);
+        True(!owner.ObserveVisibility(HandoffAttemptA, false, false), "Repeated background callbacks cannot change state.");
         True(owner.ObserveVisibility(HandoffAttemptA, true, true), "Resume and focus must reconcile current state.");
         Equal(LauncherHandoffState.HandoffPending, owner.Capture().State, "Focus without readiness must wait.");
         True(owner.MarkMainMenuReady(HandoffAttemptA), "Readiness must consume retained resumed focus.");
 
         Equal(LauncherHandoffState.GameVisible, owner.Capture().State, "Ready plus focused must complete.");
         Equal(1, overlay.DismissCalls, "The overlay must be dismissed exactly once.");
+        True(!owner.ObserveVisibility(HandoffAttemptA, true, true), "A repeated focus callback cannot complete twice.");
+        Equal(1, overlay.DismissCalls, "Repeated focus cannot dismiss twice.");
     }
 
-    private static void HandoffLifecycleBackgroundResumeAfterReadiness()
+    private static void HandoffReadinessBeforeFocus()
     {
         var owner = NewPendingHandoff(out var overlay);
 

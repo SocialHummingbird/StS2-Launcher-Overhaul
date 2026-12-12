@@ -3,20 +3,20 @@ using System.Threading.Tasks;
 using STS2Mobile.Launcher;
 
 namespace STS2Mobile.GameIdentityTests;
+
 internal static partial class Program
 {
-    private static void HandoffOriginMainMenuProducerIsIdempotent()
+    private const string HandoffAttemptA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    private const string HandoffAttemptB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    private const string HandoffAttemptC = "cccccccccccccccccccccccccccccccc";
+
+    private static LauncherHandoffStateOwner NewPendingHandoff(out FakeHandoffOverlay overlay)
     {
         var owner = new LauncherHandoffStateOwner();
-        var overlay = new FakeHandoffOverlay();
+        overlay = new FakeHandoffOverlay();
         True(owner.AttachOverlay(overlay), "The launcher overlay must attach.");
-        True(!owner.MarkMainMenuReady(HandoffAttemptA), "No readiness may be produced without an active attempt.");
         True(owner.Begin(HandoffAttemptA), "The launch attempt must begin.");
-        True(owner.MarkMainMenuReady(HandoffAttemptA), "The real transition must ready its originating attempt.");
-        True(!owner.MarkMainMenuReady(HandoffAttemptA), "A repeated main-menu callback must be harmless.");
-        var pending = owner.Capture();
-        Equal(HandoffAttemptA, pending.AttemptId, "The producer must retain its originating attempt ID.");
-        True(pending.MainMenuReady, "The active attempt must retain authoritative readiness.");
+        return owner;
     }
 
     private static void HandoffRestorePreservesReadinessAndFailedOperation()
@@ -24,6 +24,7 @@ internal static partial class Program
         var owner = new LauncherHandoffStateOwner();
         owner.Begin(HandoffAttemptA);
         var operation = owner.GetOperation(HandoffAttemptA);
+        True(operation != null, "A pending launch must own an operation before restoration.");
         owner.MarkMainMenuReady(HandoffAttemptA);
         True(owner.RestorePending(HandoffAttemptA), "Restoration must accept the same pending attempt.");
         True(owner.Capture().MainMenuReady, "Restoration must preserve produced readiness.");
@@ -35,14 +36,13 @@ internal static partial class Program
         True(!owner.MarkMainMenuReady(HandoffAttemptA), "Late readiness cannot complete a replacement attempt.");
     }
 
-    private const string HandoffAttemptA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    private const string HandoffAttemptB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-    private const string HandoffAttemptC = "cccccccccccccccccccccccccccccccc";
     private static void HandoffStateOwnerNormalEvents()
     {
         var owner = new LauncherHandoffStateOwner();
         Equal(LauncherHandoffState.LauncherVisible, owner.Capture().State, "The launcher must own initial visibility.");
+        True(!owner.MarkMainMenuReady(HandoffAttemptA), "Readiness requires an active attempt.");
         True(owner.Begin(HandoffAttemptA), "A new launch must begin a pending handoff.");
+        True(!owner.Capture().MainMenuReady, "A new attempt must wait for its menu.");
         True(owner.MarkMainMenuReady(HandoffAttemptA), "Main-menu readiness must be accepted.");
         Equal(LauncherHandoffState.HandoffPending, owner.Capture().State, "Main-menu readiness alone must not claim that the game is visible.");
         True(owner.ObserveVisibility(HandoffAttemptA, true, false), "Foreground state must be accepted.");
@@ -62,21 +62,12 @@ internal static partial class Program
         True(!owner.MarkMainMenuReady(HandoffAttemptA), "Repeated readiness must be idempotent.");
         True(!owner.Begin(HandoffAttemptA), "A repeated begin must not restart the active attempt.");
         True(owner.Capture().MainMenuReady, "A repeated begin must preserve accepted readiness.");
+        Equal(HandoffAttemptA, owner.Capture().AttemptId, "Repeated events cannot replace the original attempt.");
         True(owner.ObserveVisibility(HandoffAttemptA, true, false), "The first foreground event must change state.");
         True(!owner.ObserveVisibility(HandoffAttemptA, true, false), "Repeated foreground must be idempotent.");
         True(owner.ObserveVisibility(HandoffAttemptA, true, true), "The first focused event must complete the handoff.");
         True(!owner.ObserveVisibility(HandoffAttemptA, true, true), "Repeated terminal events must be ignored.");
         Equal(LauncherHandoffState.GameVisible, owner.Capture().State, "Repeated events must preserve completion.");
-    }
-
-    private static void HandoffStateOwnerReorderedEvents()
-    {
-        var owner = new LauncherHandoffStateOwner();
-        owner.Begin(HandoffAttemptA);
-        owner.ObserveVisibility(HandoffAttemptA, true, true);
-        Equal(LauncherHandoffState.HandoffPending, owner.Capture().State, "Focus and foreground arriving first must wait for readiness.");
-        owner.MarkMainMenuReady(HandoffAttemptA);
-        Equal(LauncherHandoffState.GameVisible, owner.Capture().State, "Reordered visibility evidence must complete once all conditions are true.");
     }
 
     private static void HandoffStateOwnerStaleEvents()
@@ -87,6 +78,7 @@ internal static partial class Program
         True(!owner.Begin(HandoffAttemptB), "A concurrent launch must not supersede the active attempt.");
         True(owner.Fail(HandoffAttemptA), "The active attempt must end before another launch begins.");
         True(owner.Begin(HandoffAttemptB), "A later launch may begin after the earlier attempt ends.");
+        True(!owner.MarkMainMenuReady(HandoffAttemptA), "A stale menu cannot ready a new attempt.");
         True(!owner.ObserveVisibility(HandoffAttemptA, true, false), "Stale foreground callbacks must be ignored.");
         True(!owner.ObserveVisibility(HandoffAttemptA, true, true), "Stale focus callbacks must be ignored.");
         True(!owner.Fail(HandoffAttemptA), "A stale failure must not cancel the current attempt.");
@@ -109,6 +101,14 @@ internal static partial class Program
         True(!owner.ObserveVisibility(HandoffAttemptA, true, true), "Callbacks after cancellation must be ignored.");
         True(!owner.Cancel(HandoffAttemptA), "Repeated cancellation must be idempotent.");
         AssertLauncherVisible(owner, "Repeated cancellation");
+        True(owner.Begin(HandoffAttemptB), "A new launch must be possible after cancellation.");
+        True(!owner.Capture().MainMenuReady, "Cancellation must clear the old menu.");
+        True(!owner.MarkMainMenuReady(HandoffAttemptA), "A cancelled launch cannot supply readiness.");
+        True(!owner.Cancel(HandoffAttemptA), "Late cancellation must not affect the replacement.");
+        True(owner.MarkMainMenuReady(HandoffAttemptB), "The replacement still accepts its own menu.");
+        var active = owner.Capture();
+        Equal(HandoffAttemptB, active.AttemptId, "Cancellation must not replace the new attempt.");
+        True(active.MainMenuReady, "The new attempt must retain its own readiness.");
     }
 
     private static void HandoffStateOwnerFailedEvents()
@@ -125,12 +125,13 @@ internal static partial class Program
 
     private static void HandoffOwnerDismissesOverlayExactlyOnce()
     {
-        var owner = new LauncherHandoffStateOwner();
-        var overlay = new FakeHandoffOverlay();
-        True(owner.AttachOverlay(overlay), "The launcher overlay must attach to its sole owner.");
-        owner.Begin(HandoffAttemptA);
-        owner.MarkMainMenuReady(HandoffAttemptA);
-        owner.ObserveVisibility(HandoffAttemptA, true, true);
+        var owner = NewPendingHandoff(out var overlay);
+        True(owner.MarkMainMenuReady(HandoffAttemptA), "The menu can be ready before the first window callback.");
+        var pending = owner.Capture();
+        Equal(HandoffAttemptA, pending.AttemptId, "The menu must remain bound to its launch.");
+        True(pending.MainMenuReady && overlay.IsVisible, "The overlay must cover a ready menu until the window has focus.");
+        Equal(LauncherHandoffState.HandoffPending, pending.State, "Menu readiness alone cannot expose the game.");
+        True(owner.ObserveVisibility(HandoffAttemptA, true, true), "The first focused frame must consume retained readiness.");
         Equal(LauncherHandoffState.GameVisible, owner.Capture().State, "Confirmed visibility must complete the handoff.");
         Equal(1, overlay.DismissCalls, "The active overlay must be dismissed exactly once.");
         True(!overlay.IsVisible, "A completed handoff must leave the overlay hidden.");
@@ -138,23 +139,6 @@ internal static partial class Program
         True(!owner.Fail(HandoffAttemptA), "A late failure must not reverse a completed handoff.");
         True(!owner.AttachOverlay(new FakeHandoffOverlay()), "No callback may attach another overlay after GameVisible.");
         Equal(1, overlay.DismissCalls, "Late callbacks must not repeat overlay dismissal.");
-    }
-
-    private static void HandoffRecoveryLaunchUsesCurrentAttempt()
-    {
-        var owner = new LauncherHandoffStateOwner();
-        var overlay = new FakeHandoffOverlay();
-        owner.AttachOverlay(overlay);
-        owner.Begin(HandoffAttemptA);
-        owner.Fail(HandoffAttemptA);
-        True(owner.Begin(HandoffAttemptB), "A recovery launch must enter through the same owner.");
-        True(!owner.MarkMainMenuReady(HandoffAttemptA), "The failed attempt cannot ready the recovery launch.");
-        True(!owner.ObserveVisibility(HandoffAttemptA, true, true), "Stale Android visibility cannot complete recovery.");
-        Equal(0, overlay.DismissCalls, "Stale recovery callbacks must not dismiss the overlay.");
-        owner.MarkMainMenuReady(HandoffAttemptB);
-        owner.ObserveVisibility(HandoffAttemptB, true, true);
-        Equal(LauncherHandoffState.GameVisible, owner.Capture().State, "The recovery attempt must complete through the owner.");
-        Equal(1, overlay.DismissCalls, "Recovery must use the same single dismissal path.");
     }
 
     private static void AndroidHandoffVisibilityRequiresResumedFocus()
@@ -192,10 +176,7 @@ internal static partial class Program
 
     private static void HandoffAndroidLifecyclePermutations()
     {
-        var owner = new LauncherHandoffStateOwner();
-        var overlay = new FakeHandoffOverlay();
-        owner.AttachOverlay(overlay);
-        owner.Begin(HandoffAttemptA);
+        var owner = NewPendingHandoff(out var overlay);
         owner.MarkMainMenuReady(HandoffAttemptA);
         var pendingEvents = new[]
         {
@@ -219,12 +200,12 @@ internal static partial class Program
             (Foreground: true, Focused: false),
             (Foreground: false, Focused: false),
             (Foreground: true, Focused: true),
-        }
-
-        )
+        })
         {
             True(!owner.ObserveVisibility(HandoffAttemptA, terminalEvent.Foreground, terminalEvent.Focused), "Warm-launch lifecycle callbacks after GameVisible must be ignored.");
         }
+        Equal(LauncherHandoffState.GameVisible, owner.Capture().State, "A warm resume keeps the game visible.");
+        True(!owner.AttachOverlay(new FakeHandoffOverlay()), "A warm resume cannot attach a new overlay.");
 
         Equal(1, overlay.DismissCalls, "Focus restoration cannot resurrect or re-dismiss the overlay.");
         Equal(0, overlay.ReturnToLauncherCalls, "Terminal lifecycle callbacks cannot restore the launcher.");
@@ -232,10 +213,7 @@ internal static partial class Program
 
     private static void HandoffFailureAndCancellationRestoreUsableLauncher()
     {
-        var owner = new LauncherHandoffStateOwner();
-        var overlay = new FakeHandoffOverlay();
-        owner.AttachOverlay(overlay);
-        owner.Begin(HandoffAttemptA);
+        var owner = NewPendingHandoff(out var overlay);
         True(owner.Fail(HandoffAttemptA), "A timed-out handoff must fail through the owner.");
         True(overlay.IsVisible, "Failure must reveal a usable launcher.");
         Equal(1, overlay.ReturnToLauncherCalls, "Failure must restore the launcher once.");
@@ -250,10 +228,7 @@ internal static partial class Program
 
     private static void HandoffActivityRecreationPreservesEvidence()
     {
-        var owner = new LauncherHandoffStateOwner();
-        var overlay = new FakeHandoffOverlay();
-        owner.AttachOverlay(overlay);
-        owner.Begin(HandoffAttemptA);
+        var owner = NewPendingHandoff(out var overlay);
         owner.MarkMainMenuReady(HandoffAttemptA);
         owner.ObserveVisibility(HandoffAttemptA, false, false);
         overlay.IsAvailable = false;
@@ -310,67 +285,9 @@ internal static partial class Program
         Equal(LauncherAsyncWaitOutcome.Signaled, wait.GetAwaiter().GetResult(), "The same bounded wait must continue after onResume.");
     }
 
-    private static void HandoffOfflineColdAndWarmLaunches()
-    {
-        var owner = new LauncherHandoffStateOwner();
-        var overlay = new FakeHandoffOverlay();
-        owner.AttachOverlay(overlay);
-        owner.Begin(HandoffAttemptA);
-        owner.MarkMainMenuReady(HandoffAttemptA);
-        owner.ObserveVisibility(HandoffAttemptA, true, false);
-        owner.ObserveVisibility(HandoffAttemptA, true, true);
-        Equal(LauncherHandoffState.GameVisible, owner.Capture().State, "A cold launch must complete normally.");
-        Equal(1, overlay.DismissCalls, "A cold launch must dismiss its overlay exactly once.");
-        foreach (var warmEvent in new[]
-        {
-            (Foreground: false, Focused: false),
-            (Foreground: true, Focused: false),
-            (Foreground: true, Focused: true),
-        }
-
-        )
-        {
-            True(!owner.ObserveVisibility(HandoffAttemptA, warmEvent.Foreground, warmEvent.Focused), "Warm-launch lifecycle callbacks must be terminal no-ops.");
-        }
-
-        Equal(LauncherHandoffState.GameVisible, owner.Capture().State, "Warm resume must keep the game visible.");
-        Equal(1, overlay.DismissCalls, "Warm resume must not resurrect or re-dismiss the overlay.");
-        True(!owner.AttachOverlay(new FakeHandoffOverlay()), "Warm resume cannot attach a new overlay.");
-    }
-
-    private static void HandoffTwoConsecutiveProcessLaunches()
-    {
-        CompleteOfflineProcessLaunch(HandoffAttemptA, readinessFirst: true);
-        CompleteOfflineProcessLaunch(HandoffAttemptB, readinessFirst: false);
-    }
-
-    private static void CompleteOfflineProcessLaunch(string attemptId, bool readinessFirst)
-    {
-        var owner = new LauncherHandoffStateOwner();
-        var overlay = new FakeHandoffOverlay();
-        owner.AttachOverlay(overlay);
-        owner.Begin(attemptId);
-        if (readinessFirst)
-        {
-            owner.MarkMainMenuReady(attemptId);
-            owner.ObserveVisibility(attemptId, true, true);
-        }
-        else
-        {
-            owner.ObserveVisibility(attemptId, true, true);
-            owner.MarkMainMenuReady(attemptId);
-        }
-
-        Equal(LauncherHandoffState.GameVisible, owner.Capture().State, "Each process launch must complete independently.");
-        Equal(1, overlay.DismissCalls, "Each process launch must dismiss exactly one overlay.");
-    }
-
     private static void HandoffTimeoutRecoveryRejectsLateCallbacks()
     {
-        var owner = new LauncherHandoffStateOwner();
-        var overlay = new FakeHandoffOverlay();
-        owner.AttachOverlay(overlay);
-        owner.Begin(HandoffAttemptA);
+        var owner = NewPendingHandoff(out var overlay);
         owner.MarkMainMenuReady(HandoffAttemptA);
         owner.ObserveVisibility(HandoffAttemptA, true, false);
         True(owner.Fail(HandoffAttemptA), "The bounded visibility timeout must return to the launcher.");
@@ -381,143 +298,80 @@ internal static partial class Program
         True(!owner.MarkMainMenuReady(HandoffAttemptA), "Late readiness cannot complete a timed-out attempt.");
         Equal(0, overlay.DismissCalls, "Late timeout callbacks cannot dismiss the restored launcher.");
         True(owner.Begin(HandoffAttemptB), "A new attempt must be available after timeout recovery.");
-        owner.MarkMainMenuReady(HandoffAttemptB);
-        owner.ObserveVisibility(HandoffAttemptB, true, true);
+        True(!owner.ObserveVisibility(HandoffAttemptA, true, true), "Old focus cannot complete the retry.");
+        True(owner.ObserveVisibility(HandoffAttemptB, true, true), "The retry accepts its own focus.");
+        True(!owner.MarkMainMenuReady(HandoffAttemptA), "An earlier menu cannot complete the focused retry.");
+        var retry = owner.Capture();
+        Equal(HandoffAttemptB, retry.AttemptId, "The retry still owns the handoff.");
+        Equal(LauncherHandoffState.HandoffPending, retry.State, "A retry must wait for its own menu.");
+        True(!retry.MainMenuReady && overlay.IsVisible, "Stale readiness must leave the retry covered.");
+        Equal(0, overlay.DismissCalls, "A stale menu cannot dismiss the overlay.");
+        True(owner.MarkMainMenuReady(HandoffAttemptB), "The retry accepts its own menu.");
         Equal(LauncherHandoffState.GameVisible, owner.Capture().State, "The launch after timeout must complete.");
         Equal(1, overlay.DismissCalls, "Only the new active attempt may dismiss the overlay.");
     }
 
+    private enum HandoffEvent
+    {
+        MenuReady, Resumed, Focused, Backgrounded, Restore, StaleMenu, StaleFocus, StaleFailure
+    }
+
     private static void HandoffSimulatesReorderedEventSequences()
     {
-        const int sequenceCount = 256;
-        var template = new[]
+        for (var sequence = 0; sequence < 256; sequence++)
         {
-            SimulatedHandoffEvent.MainMenuReady,
-            SimulatedHandoffEvent.ForegroundWithoutFocus,
-            SimulatedHandoffEvent.ForegroundFocused,
-            SimulatedHandoffEvent.Backgrounded,
-            SimulatedHandoffEvent.FocusRestored,
-            SimulatedHandoffEvent.RepeatedReadiness,
-            SimulatedHandoffEvent.RestoreSameAttempt,
-            SimulatedHandoffEvent.StaleReadiness,
-            SimulatedHandoffEvent.StaleVisibility,
-            SimulatedHandoffEvent.StaleFailure,
-        };
-        for (var sequenceIndex = 0; sequenceIndex < sequenceCount; sequenceIndex++)
-        {
-            var events = (SimulatedHandoffEvent[])template.Clone();
-            uint random = unchecked((uint)(sequenceIndex + 1) * 0x9E3779B9u);
-            for (var index = events.Length - 1; index > 0; index--)
+            var events = new[]
             {
-                random = NextDeterministic(random);
-                var other = (int)(random % (uint)(index + 1));
-                (events[index], events[other]) = (events[other], events[index]);
+                HandoffEvent.MenuReady, HandoffEvent.Resumed, HandoffEvent.Focused, HandoffEvent.Backgrounded,
+                HandoffEvent.Focused, HandoffEvent.MenuReady, HandoffEvent.Restore,
+                HandoffEvent.StaleMenu, HandoffEvent.StaleFocus, HandoffEvent.StaleFailure,
+            };
+            // Preserve the original event orders so a failing sequence is reproducible by number.
+            uint seed = unchecked((uint)(sequence + 1) * 0x9E3779B9u);
+            for (int i = events.Length - 1; i > 0; i--)
+            {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                int other = (int)(seed % (uint)(i + 1));
+                (events[i], events[other]) = (events[other], events[i]);
             }
 
-            SimulateReorderedSequence(sequenceIndex, events);
-        }
-    }
-
-    private static void SimulateReorderedSequence(int sequenceIndex, SimulatedHandoffEvent[] events)
-    {
-        var owner = new LauncherHandoffStateOwner();
-        var overlay = new FakeHandoffOverlay();
-        owner.AttachOverlay(overlay);
-        owner.Begin(HandoffAttemptA);
-        var expectedReady = false;
-        var expectedForeground = false;
-        var expectedFocus = false;
-        var expectedState = LauncherHandoffState.HandoffPending;
-        foreach (var handoffEvent in events)
-        {
-            ApplySimulatedEvent(owner, handoffEvent);
-            if (expectedState == LauncherHandoffState.HandoffPending)
+            var owner = NewPendingHandoff(out var overlay);
+            var ready = false;
+            var focused = false;
+            var revealed = false;
+            foreach (var step in events)
             {
-                switch (handoffEvent)
+                switch (step)
                 {
-                    case SimulatedHandoffEvent.MainMenuReady:
-                    case SimulatedHandoffEvent.RepeatedReadiness:
-                        expectedReady = true;
+                    case HandoffEvent.MenuReady:
+                        owner.MarkMainMenuReady(HandoffAttemptA);
+                        ready = true;
                         break;
-                    case SimulatedHandoffEvent.ForegroundWithoutFocus:
-                        expectedForeground = true;
-                        expectedFocus = false;
+                    case HandoffEvent.Focused:
+                        owner.ObserveVisibility(HandoffAttemptA, true, true);
+                        focused = true;
                         break;
-                    case SimulatedHandoffEvent.ForegroundFocused:
-                    case SimulatedHandoffEvent.FocusRestored:
-                        expectedForeground = true;
-                        expectedFocus = true;
+                    case HandoffEvent.Resumed:
+                    case HandoffEvent.Backgrounded:
+                        owner.ObserveVisibility(HandoffAttemptA, step == HandoffEvent.Resumed, false);
+                        focused = false;
                         break;
-                    case SimulatedHandoffEvent.Backgrounded:
-                        expectedForeground = false;
-                        expectedFocus = false;
-                        break;
+                    case HandoffEvent.Restore: owner.RestorePending(HandoffAttemptA); break;
+                    case HandoffEvent.StaleMenu: owner.MarkMainMenuReady(HandoffAttemptB); break;
+                    case HandoffEvent.StaleFocus: owner.ObserveVisibility(HandoffAttemptB, true, true); break;
+                    case HandoffEvent.StaleFailure: owner.Fail(HandoffAttemptB); break;
                 }
 
-                if (expectedReady && expectedForeground && expectedFocus)
-                    expectedState = LauncherHandoffState.GameVisible;
+                revealed |= ready && focused;
+                var context = $"Sequence {sequence} after {step}";
+                Equal(revealed ? LauncherHandoffState.GameVisible : LauncherHandoffState.HandoffPending,
+                    owner.Capture().State, context + " visibility");
+                Equal(revealed ? 1 : 0, overlay.DismissCalls, context + " dismissals");
+                Equal(0, overlay.ReturnToLauncherCalls, context + " stale recovery");
             }
-
-            var actual = owner.Capture();
-            Equal(expectedState, actual.State, $"Reordered sequence {sequenceIndex} diverged at {handoffEvent}.");
-            Equal(expectedState == LauncherHandoffState.GameVisible ? 1 : 0, overlay.DismissCalls, $"Reordered sequence {sequenceIndex} changed overlay ownership at {handoffEvent}.");
-            Equal(0, overlay.ReturnToLauncherCalls, "Stale sequence events cannot restore the launcher.");
         }
-    }
-
-    private static void ApplySimulatedEvent(LauncherHandoffStateOwner owner, SimulatedHandoffEvent handoffEvent)
-    {
-        switch (handoffEvent)
-        {
-            case SimulatedHandoffEvent.MainMenuReady:
-            case SimulatedHandoffEvent.RepeatedReadiness:
-                owner.MarkMainMenuReady(HandoffAttemptA);
-                break;
-            case SimulatedHandoffEvent.ForegroundWithoutFocus:
-                owner.ObserveVisibility(HandoffAttemptA, true, false);
-                break;
-            case SimulatedHandoffEvent.ForegroundFocused:
-            case SimulatedHandoffEvent.FocusRestored:
-                owner.ObserveVisibility(HandoffAttemptA, true, true);
-                break;
-            case SimulatedHandoffEvent.Backgrounded:
-                owner.ObserveVisibility(HandoffAttemptA, false, false);
-                break;
-            case SimulatedHandoffEvent.RestoreSameAttempt:
-                owner.RestorePending(HandoffAttemptA);
-                break;
-            case SimulatedHandoffEvent.StaleReadiness:
-                owner.MarkMainMenuReady(HandoffAttemptB);
-                break;
-            case SimulatedHandoffEvent.StaleVisibility:
-                owner.ObserveVisibility(HandoffAttemptB, true, true);
-                break;
-            case SimulatedHandoffEvent.StaleFailure:
-                owner.Fail(HandoffAttemptB);
-                break;
-        }
-    }
-
-    private static uint NextDeterministic(uint value)
-    {
-        value ^= value << 13;
-        value ^= value >> 17;
-        value ^= value << 5;
-        return value;
-    }
-
-    private enum SimulatedHandoffEvent
-    {
-        MainMenuReady,
-        ForegroundWithoutFocus,
-        ForegroundFocused,
-        Backgrounded,
-        FocusRestored,
-        RepeatedReadiness,
-        RestoreSameAttempt,
-        StaleReadiness,
-        StaleVisibility,
-        StaleFailure,
     }
 
     private static void AssertLauncherVisible(LauncherHandoffStateOwner owner, string eventName)
@@ -603,67 +457,5 @@ internal static partial class Program
             cancellationToken.Register(() => delay.TrySetCanceled(cancellationToken));
             return delay.Task;
         }
-    }
-
-    private static void MainMenuReadinessNormal()
-    {
-        var readiness = new LauncherHandoffStateOwner();
-        True(readiness.Begin(HandoffAttemptA), "A launch attempt must establish readiness ownership.");
-        True(!(readiness.Capture().AttemptId == HandoffAttemptA && readiness.Capture().MainMenuReady), "A new attempt must begin not ready.");
-        True(readiness.MarkMainMenuReady(HandoffAttemptA), "The active attempt must accept readiness.");
-        True((readiness.Capture().AttemptId == HandoffAttemptA && readiness.Capture().MainMenuReady), "The active attempt must retain readiness.");
-    }
-
-    private static void MainMenuReadinessRepeatedOperations()
-    {
-        var readiness = new LauncherHandoffStateOwner();
-        True(readiness.Begin(HandoffAttemptA), "The first begin must establish ownership.");
-        True(readiness.MarkMainMenuReady(HandoffAttemptA), "The first ready operation must change state.");
-        True(!readiness.Begin(HandoffAttemptA), "Repeated begin must be idempotent.");
-        True(!readiness.MarkMainMenuReady(HandoffAttemptA), "Repeated ready must be idempotent.");
-        True((readiness.Capture().AttemptId == HandoffAttemptA && readiness.Capture().MainMenuReady), "Repeated operations must not clear readiness.");
-    }
-
-    private static void MainMenuReadinessIgnoresStaleAttempts()
-    {
-        var readiness = new LauncherHandoffStateOwner();
-        readiness.Begin(HandoffAttemptA);
-        True(!readiness.Begin(HandoffAttemptB), "Overlapping attempts must be rejected.");
-        True(readiness.Cancel(HandoffAttemptA), "The previous attempt must finish before its replacement.");
-        True(readiness.Begin(HandoffAttemptB), "A new attempt must replace cancelled readiness ownership.");
-        True(!readiness.MarkMainMenuReady(HandoffAttemptA), "A stale producer must be ignored.");
-        True(!(readiness.Capture().AttemptId == HandoffAttemptA && readiness.Capture().MainMenuReady), "A stale consumer must not observe current readiness.");
-        True(!readiness.Cancel(HandoffAttemptA), "A stale reset must be ignored.");
-        True(readiness.MarkMainMenuReady(HandoffAttemptB), "The active attempt must remain writable after stale callbacks.");
-        True((readiness.Capture().AttemptId == HandoffAttemptB && readiness.Capture().MainMenuReady), "Stale callbacks must not damage the active attempt.");
-    }
-
-    private static void MainMenuReadinessResetsForNewAttempt()
-    {
-        var readiness = new LauncherHandoffStateOwner();
-        readiness.Begin(HandoffAttemptA);
-        readiness.MarkMainMenuReady(HandoffAttemptA);
-        True(readiness.Cancel(HandoffAttemptA), "The active attempt must reset once.");
-        True(!readiness.Cancel(HandoffAttemptA), "Repeated reset must be idempotent.");
-        True(!(readiness.Capture().AttemptId == HandoffAttemptA && readiness.Capture().MainMenuReady), "Reset must remove earlier readiness.");
-        True(readiness.Begin(HandoffAttemptB), "A new attempt must begin after reset.");
-        True(!(readiness.Capture().AttemptId == HandoffAttemptB && readiness.Capture().MainMenuReady), "A new attempt must not inherit readiness.");
-    }
-
-    private static void MainMenuReadinessProducerBeforeConsumer()
-    {
-        var readiness = new LauncherHandoffStateOwner();
-        readiness.Begin(HandoffAttemptA);
-        readiness.MarkMainMenuReady(HandoffAttemptA);
-        True((readiness.Capture().AttemptId == HandoffAttemptA && readiness.Capture().MainMenuReady), "A consumer attaching after the producer must observe durable attempt-bound readiness.");
-    }
-
-    private static void MainMenuReadinessConsumerBeforeProducer()
-    {
-        var readiness = new LauncherHandoffStateOwner();
-        readiness.Begin(HandoffAttemptA);
-        True(!(readiness.Capture().AttemptId == HandoffAttemptA && readiness.Capture().MainMenuReady), "A consumer must observe not-ready before production.");
-        readiness.MarkMainMenuReady(HandoffAttemptA);
-        True((readiness.Capture().AttemptId == HandoffAttemptA && readiness.Capture().MainMenuReady), "The same consumer must observe readiness after production.");
     }
 }
