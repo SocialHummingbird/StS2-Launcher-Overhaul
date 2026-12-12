@@ -145,21 +145,6 @@ internal sealed partial class SteamAuth
         await ReconnectForAuthAsync();
     }
 
-    private void ContinueWebApiAuthWithoutPersistentConnection(string message)
-    {
-        LogAndroidAuthConnectionLossOnce();
-        Log(message);
-    }
-
     private bool NeedsAuthReconnect
         => _needsReconnectForAuth || !_connectedGate.IsSet;
-
-    private void LogAndroidAuthConnectionLossOnce()
-    {
-        if (_androidAuthConnectionLossLogged)
-            return;
-
-        _androidAuthConnectionLossLogged = true;
-        Log("Steam CM connection unavailable during Android WebAPI auth; reconnect required before guarded auth continues");
-    }
 }

@@ -25,7 +25,11 @@ internal static partial class Program
         var tests = new (string Name, Action Run)[]
         {
             ("Android Steam directory requests TCP servers", AndroidSteamDirectoryRequestsTcpServers),
-            ("Android Steam directory filter preserves other requests", AndroidSteamDirectoryFilterPreservesOtherRequests),
+            ("Android Steam directory recovers from HTTP 500", AndroidSteamDirectoryRecoversFromServerError),
+            ("Android Steam directory recovers from WebSocket-only results", AndroidSteamDirectoryRecoversFromWebSocketsOnly),
+            ("Android Steam directory rejects a failed fallback", AndroidSteamDirectoryRejectsFailedFallback),
+            ("Android Steam directory preserves access errors", AndroidSteamDirectoryPreservesAccessErrors),
+            ("Steam auth reports directory disconnects as connection failures", SteamAuthReportsDirectoryDisconnects),
             ("cloud cleanup acknowledges deletion before absence", CloudOwnedCleanupVerifiesAbsenceAfterAcknowledgement),
             ("cloud cleanup checkpoint requires live metadata", CloudPreservationCheckpointRequiresMatchingLiveMetadata),
             ("cloud upload metadata avoids read-back", CloudUploadMetadataAvoidsReadBack),

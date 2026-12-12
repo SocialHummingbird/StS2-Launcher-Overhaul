@@ -67,33 +67,13 @@ internal sealed partial class AndroidJavaHttpMessageHandler
                 return (string)app.Call(
                     HttpRequestAsyncStartBridgeMethod,
                     request.Method.Method,
-                    GetBridgeRequestUri(request)?.ToString() ?? string.Empty,
+                    request.RequestUri?.ToString() ?? string.Empty,
                     SerializeHeaders(request),
                     Convert.ToBase64String(bodyBytes),
                     _timeoutMs
                 );
             }
         );
-
-    internal static Uri? GetBridgeRequestUri(HttpRequestMessage request)
-    {
-        var uri = request.RequestUri;
-        if (
-            request.Method != HttpMethod.Get
-            || uri is not { IsAbsoluteUri: true }
-            || uri.Scheme != Uri.UriSchemeHttps
-            || !string.Equals(uri.Host, "api.steampowered.com", StringComparison.OrdinalIgnoreCase)
-            || !uri.AbsolutePath.StartsWith("/ISteamDirectory/GetCMListForConnect/", StringComparison.Ordinal)
-        )
-            return uri;
-
-        // Steam's default directory response can omit the TCP servers Android needs.
-        var query = uri.Query;
-        return new UriBuilder(uri)
-        {
-            Query = query.Length > 1 ? $"{query[1..]}&cmtype=netfilter" : "cmtype=netfilter",
-        }.Uri;
-    }
 
     private string WaitForHttpRequestBridge(
         string requestId,

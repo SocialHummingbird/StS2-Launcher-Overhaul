@@ -37,22 +37,21 @@ internal static partial class SteamConnectionConfigurationFactory
         ConfigureAndroidSteamKitDebugLogOnce();
         LogAndroidProtocolConfigurationOnce();
 
-        var config = SteamConfiguration.Create(builder =>
-        {
-            builder.WithProtocolTypes(
-                OperatingSystem.IsAndroid() ? AndroidProtocolTypes : ProtocolTypes.WebSocket
-            );
-
-            if (!OperatingSystem.IsAndroid())
-                return;
-
-            builder.WithHttpClientFactory(AndroidJavaHttpMessageHandler.CreateClient);
-            builder.WithMachineInfoProvider(AndroidMachineInfo);
-        });
+        var config = OperatingSystem.IsAndroid()
+            ? CreateAndroid(AndroidJavaHttpMessageHandler.CreateClient)
+            : SteamConfiguration.Create(builder => builder.WithProtocolTypes(ProtocolTypes.WebSocket));
 
         SeedAndroidMachineIdCache(config);
         return config;
     }
+
+    internal static SteamConfiguration CreateAndroid(HttpClientFactory createClient)
+        => SteamConfiguration.Create(builder => builder
+            .WithProtocolTypes(AndroidProtocolTypes)
+            .WithHttpClientFactory(createClient)
+            .WithDirectoryFetch(false)
+            .WithServerListProvider(new AndroidSteamDirectory(createClient))
+            .WithMachineInfoProvider(AndroidMachineInfo));
 
     private static void LogAndroidProtocolConfigurationOnce()
     {

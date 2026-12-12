@@ -29,25 +29,22 @@ internal sealed partial class SteamAuth : IDisposable, IAuthenticator
 
     private readonly SteamClient _client;
     private readonly CallbackManager _callbackManager;
-    private readonly SteamUser _steamUser;
     private readonly SteamCallbackPump _callbackPump;
     private volatile bool _connectStarted;
     private volatile bool _credentialAuthStarted;
     private volatile bool _needsReconnectForAuth;
     private volatile bool _waitingForAuthCode;
-    private volatile bool _androidAuthConnectionLossLogged;
     private readonly Func<bool, Task<string>> _codeProvider;
     private readonly ManualResetEventSlim _connectedGate = new(false);
     private bool _disposed;
     internal event Action<string> LogMessage;
     // The bool indicates whether the previous code was incorrect.
-    internal SteamAuth(Func<bool, Task<string>> codeProvider)
+    internal SteamAuth(Func<bool, Task<string>> codeProvider, SteamConfiguration configuration = null)
     {
         _codeProvider = codeProvider ?? throw new ArgumentNullException(nameof(codeProvider));
-        _client = new SteamClient(SteamConnectionConfigurationFactory.Create());
+        _client = new SteamClient(configuration ?? SteamConnectionConfigurationFactory.Create());
         _callbackManager = new CallbackManager(_client);
         _callbackPump = new SteamCallbackPump(_callbackManager, "SteamAuthCallbacks", Log);
-        _steamUser = _client.GetHandler<SteamUser>();
         RegisterConnectionCallbacks();
     }
 
@@ -56,8 +53,6 @@ internal sealed partial class SteamAuth : IDisposable, IAuthenticator
         PatchHelper.Log($"[Auth] {msg}");
         LogMessage?.Invoke(msg);
     }
-
-    private static bool RequiresPersistentAuthConnection => !OperatingSystem.IsAndroid();
 
     private void RegisterConnectionCallbacks()
     {
@@ -77,11 +72,12 @@ internal sealed partial class SteamAuth : IDisposable, IAuthenticator
                 return;
             if (_credentialAuthStarted)
             {
-                MarkAuthConnectionLostDuringCredentials();
+                _needsReconnectForAuth = true;
+                Log("Steam disconnected during authentication");
                 return;
             }
 
-            Log("Connection lost before authentication completed - retrying");
+            Log("Steam disconnected before authentication began");
         });
     }
 
@@ -95,18 +91,6 @@ internal sealed partial class SteamAuth : IDisposable, IAuthenticator
     {
         _connectStarted = false;
         _connectedGate.Reset();
-    }
-
-    private void MarkAuthConnectionLostDuringCredentials()
-    {
-        _needsReconnectForAuth = true;
-        if (!RequiresPersistentAuthConnection)
-        {
-            ContinueWebApiAuthWithoutPersistentConnection("Steam CM connection lost during Android WebAPI authentication; will reconnect before guarded auth continues");
-            return;
-        }
-
-        Log("Connection lost during authentication - reconnecting to keep auth session alive");
     }
 
     void IDisposable.Dispose() => Dispose();

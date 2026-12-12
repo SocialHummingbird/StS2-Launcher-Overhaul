@@ -104,8 +104,8 @@ internal sealed partial class SteamAuth
         _connectStarted = true;
         _connectedGate.Reset();
         StartCallbackThread();
-        _client.Connect();
         Log(message);
+        _client.Connect();
     }
 
     private void ResetConnectAttemptAfterFailure(bool force = false)
