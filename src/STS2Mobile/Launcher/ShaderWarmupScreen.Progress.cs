@@ -1,3 +1,5 @@
+#nullable enable
+
 using Godot;
 using System;
 using STS2Mobile.Launcher.Components;

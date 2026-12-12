@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using STS2Mobile.Patches;
@@ -17,9 +19,9 @@ internal sealed partial class LauncherSteamSession
 
     private async Task<string?> UseConnectionAndVerifyOwnershipAsync(
         SteamConnection connection,
-        Action verifyingOwnership,
-        string accountName = null,
-        Func<Task<string?>> beforeAdoptAsync = null,
+        Action? verifyingOwnership,
+        string? accountName = null,
+        Func<Task<string?>>? beforeAdoptAsync = null,
         bool saveOwnershipMarker = true
     )
         => await AdoptConnectionAfterVerificationAsync(
@@ -41,8 +43,8 @@ internal sealed partial class LauncherSteamSession
 
     private async Task<string?> VerifyOwnershipForSessionAsync(
         SteamConnection connection,
-        Action verifyingOwnership,
-        string accountNameOverride = null,
+        Action? verifyingOwnership,
+        string? accountNameOverride = null,
         bool saveOwnershipMarker = true
     )
     {
@@ -52,7 +54,7 @@ internal sealed partial class LauncherSteamSession
         return CompleteOwnershipVerification(accountName, owns, saveOwnershipMarker);
     }
 
-    private string CompleteOwnershipVerification(
+    private string? CompleteOwnershipVerification(
         string accountName,
         bool owns,
         bool saveOwnershipMarker

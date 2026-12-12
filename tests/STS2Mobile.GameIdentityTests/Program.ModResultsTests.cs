@@ -282,7 +282,7 @@ internal static partial class Program
         }
         internal LauncherModLaunchResultDocumentItem Result(string path, string id, string state) => new()
         { SelectionKey = "workshop:42", PackageGeneration = "generation", RelativeManifestPath = path, Id = id, Name = id, NativeState = state };
-        internal void Write(LauncherModLaunchResultDocumentItem[] results, string initializationError = null, bool? nativeIsRunningModded = null)
+        internal void Write(LauncherModLaunchResultDocumentItem[] results, string? initializationError = null, bool? nativeIsRunningModded = null)
             => LauncherModLaunchResultStore.WriteCompletion(Plan, "attempt", "game", "runtime", LauncherModSelectionState.SelectionFingerprint(Selection), results, initializationError,
                 markerPath: Marker, nativeIsRunningModded: nativeIsRunningModded);
         internal LauncherModsPresentation Presentation()

@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -55,9 +57,12 @@ internal static partial class SteamConnectionConfigurationFactory
         );
     }
 
-    private static object CreateMachineIdTask(Type machineIdType)
+    private static object? CreateMachineIdTask(Type machineIdType)
     {
         var machineId = Activator.CreateInstance(machineIdType, nonPublic: true);
+        if (machineId == null)
+            return null;
+
         SetMachineIdPart(machineIdType, machineId, SetBB3MethodName, BB3SeedValue);
         SetMachineIdPart(machineIdType, machineId, SetFF2MethodName, FF2SeedValue);
         SetMachineIdPart(machineIdType, machineId, Set3B3MethodName, ThreeB3SeedValue);

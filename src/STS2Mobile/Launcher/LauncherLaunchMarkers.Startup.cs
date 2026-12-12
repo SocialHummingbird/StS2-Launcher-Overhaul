@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.IO;
 using System.Threading;
@@ -15,7 +17,7 @@ internal static partial class LauncherLaunchMarkers
     internal static void WriteStartupPhase(string phase)
         => WriteStartupPhase(phase, null);
 
-    internal static void WriteStartupPhase(string phase, string detail)
+    internal static void WriteStartupPhase(string phase, string? detail)
     {
         var entry = StartupPhaseEntry.Create(phase, detail);
         TryWriteMarker(
@@ -29,7 +31,7 @@ internal static partial class LauncherLaunchMarkers
     internal static void RecordPhase(string phase)
         => RecordPhase(phase, null);
 
-    internal static void RecordPhase(string phase, string detail)
+    internal static void RecordPhase(string phase, string? detail)
     {
         var entry = StartupPhaseEntry.Create(phase, detail);
         WriteStartupEvidence(entry);
@@ -104,7 +106,7 @@ internal static partial class LauncherLaunchMarkers
             DateTime utc,
             long elapsedMs,
             string phase,
-            string detail
+            string? detail
         )
         {
             Sequence = sequence;
@@ -120,7 +122,7 @@ internal static partial class LauncherLaunchMarkers
         private string Phase { get; }
         private string Detail { get; }
 
-        internal static StartupPhaseEntry Create(string phase, string detail)
+        internal static StartupPhaseEntry Create(string phase, string? detail)
             => new(
                 Interlocked.Increment(ref _phaseSequence),
                 DateTime.UtcNow,
@@ -159,7 +161,7 @@ internal static partial class LauncherLaunchMarkers
         internal string LogText()
             => $"[StartupTiming] seq={Sequence} elapsedMs={ElapsedMs} phase={Phase} detail={Detail}";
 
-        private static string Normalize(string value)
+        private static string Normalize(string? value)
             => string.IsNullOrWhiteSpace(value)
                 ? "<none>"
                 : value.Replace('\r', ' ').Replace('\n', ' ').Trim();

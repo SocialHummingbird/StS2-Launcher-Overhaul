@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -68,6 +70,9 @@ internal sealed partial class SteamConnection
                 Enumerable.Empty<SteamApps.PICSRequest>()
             )
         ).ConfigureAwait(false);
+
+        if (infoResult.Results == null)
+            return null;
 
         foreach (var cb in infoResult.Results)
             if (cb.Apps.TryGetValue(appId, out var info))

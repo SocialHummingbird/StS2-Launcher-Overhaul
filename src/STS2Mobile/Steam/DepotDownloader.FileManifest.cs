@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,8 +17,11 @@ internal sealed partial class DepotDownloader
         return NormalizedManifestFileNames(oldManifest.Files).Where(f => !newFiles.Contains(f)).ToList();
     }
 
-    private static IEnumerable<string> NormalizedManifestFileNames(IEnumerable<DepotManifest.FileData> files)
+    private static IEnumerable<string> NormalizedManifestFileNames(IEnumerable<DepotManifest.FileData>? files)
     {
+        if (files == null)
+            throw new InvalidDataException("Steam depot manifest has no file list.");
+
         foreach (var file in files)
         {
             if (TryGetNormalizedManifestFileName(file, out var fileName))

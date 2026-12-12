@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using STS2Mobile.Steam;
@@ -9,7 +11,7 @@ internal sealed partial class LauncherSteamSession
     private async Task<string?> AdoptConnectionAfterVerificationAsync(
         SteamConnection connection,
         Func<SteamConnection, Task<string?>> verifyAsync,
-        Func<Task<string?>> beforeAdoptAsync = null
+        Func<Task<string?>>? beforeAdoptAsync = null
     )
     {
         var adopted = false;

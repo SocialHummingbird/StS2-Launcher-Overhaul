@@ -140,22 +140,6 @@ static string ExtractApkBclEntry(string apkPath, string fileName, string outputD
     return outputPath;
 }
 
-static void AssertContainsHelperCallsite(
-    ModuleDefinition module,
-    MethodReference helper,
-    int minimumCount
-)
-{
-    var count = CountHelperCallsites(module, helper);
-
-    if (count < minimumCount)
-    {
-        throw new InvalidOperationException(
-            $"{module.Name} expected at least {minimumCount} callsite(s) to {helper.FullName}, found {count}"
-        );
-    }
-}
-
 static void AssertContainsAnyHelperCallsite(
     ModuleDefinition module,
     TypeDefinition helperType,

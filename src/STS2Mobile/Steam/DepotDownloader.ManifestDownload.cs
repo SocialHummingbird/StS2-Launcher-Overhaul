@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -66,7 +68,7 @@ internal sealed partial class DepotDownloader
         }
 
         public bool Equals(ManifestRequestKey other) => DepotId == other.DepotId && ManifestId == other.ManifestId && Branch == other.Branch;
-        public override bool Equals(object obj) => obj is ManifestRequestKey other && Equals(other);
+        public override bool Equals(object? obj) => obj is ManifestRequestKey other && Equals(other);
         public override int GetHashCode()
         {
             unchecked

@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using SteamKit2.CDN;
@@ -51,16 +53,20 @@ internal sealed partial class DepotDownloader
 
     private async Task<string?> GetCdnAuthToken(uint depotId, Server server)
     {
-        var key = new CdnAuthTokenKey(depotId, server.Host);
-        return await _cdnAuthTokens.GetOrAddAsync(key, CdnAuthTokenTtl, () => _connection.GetCdnAuthTokenAsync(depotId, server.Host), token => token != null);
+        var host = server.Host;
+        if (string.IsNullOrEmpty(host))
+            return null;
+
+        var key = new CdnAuthTokenKey(depotId, host);
+        return await _cdnAuthTokens.GetOrAddAsync(key, CdnAuthTokenTtl, () => _connection.GetCdnAuthTokenAsync(depotId, host), token => token != null);
     }
 
     private Task<T> RunCdnDownloadWithRetriesAsync<T>(CdnDownloadOperation<T> operation, CancellationToken ct = default) => operation.RunAsync(this, CdnDownloadAttempts(), ct);
     private Task<CdnDownloadResult<T>> RunCdnAuthRetryAsync<T>(CdnAuthRetry<T> retry) => retry.RunAsync(this);
-    private void InvalidateCdnAuthToken(uint depotId, Server server)
+    private void InvalidateCdnAuthToken(uint depotId, Server? server)
     {
-        if (server != null)
-            _cdnAuthTokens.Invalidate(new CdnAuthTokenKey(depotId, server.Host));
+        if (server?.Host is { Length: > 0 } host)
+            _cdnAuthTokens.Invalidate(new CdnAuthTokenKey(depotId, host));
     }
 
     private readonly struct CdnAuthTokenKey : IEquatable<CdnAuthTokenKey>
@@ -75,7 +81,7 @@ internal sealed partial class DepotDownloader
         private string Host { get; }
 
         public bool Equals(CdnAuthTokenKey other) => DepotId == other.DepotId && Host == other.Host;
-        public override bool Equals(object obj) => obj is CdnAuthTokenKey other && Equals(other);
+        public override bool Equals(object? obj) => obj is CdnAuthTokenKey other && Equals(other);
         public override int GetHashCode()
         {
             unchecked
