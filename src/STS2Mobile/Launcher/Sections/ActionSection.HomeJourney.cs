@@ -1,37 +1,10 @@
 using Godot;
 using STS2Mobile.Launcher.Components;
-using STS2Mobile.Steam;
 using System;
 
 namespace STS2Mobile.Launcher.Sections;
 internal sealed partial class ActionSection
 {
-    private (VBoxContainer Group, Label StateLine, Button HelpButton) BuildHomeJourney(float scale, bool compact)
-    {
-        var group = BuildActionGroup(scale);
-        group.Name = "HomeJourney";
-        AddChild(group);
-        var stateLine = new StyledLabel("Public · Vanilla saves · Not synced yet", scale, fontSize: compact ? 13 : 14, align: HorizontalAlignment.Left)
-        {
-            Name = "HomeStateLine",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-        };
-        stateLine.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherComponentTheme.TextSecondary);
-        group.AddChild(stateLine);
-        var helpButton = AddSecondaryHiddenButton(group, "Open Help", scale, () => HomeHelpPressed?.Invoke());
-        helpButton.AccessibilityName = "Open Help";
-        LauncherButtonStyles.ApplySupportAction(helpButton, scale);
-        return (group, stateLine, helpButton);
-    }
-
-    private void UpdateHomeStateLine()
-    {
-        var normalizedBranch = SteamGameBranch.Normalize(_gameBranch);
-        var branch = string.Equals(normalizedBranch, SteamGameBranch.Public, System.StringComparison.OrdinalIgnoreCase) ? "Public" : string.Equals(normalizedBranch, SteamGameBranch.Beta, System.StringComparison.OrdinalIgnoreCase) ? "Beta" : SteamGameBranch.DisplayName(_gameBranch);
-        _homeStateLine.Text = $"{branch} · {_homeSaveNamespace} · {_homeSyncState}";
-    }
-
     private static string PresentationText(string value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
     internal void ShowHomeHelpAction() => _homeHelpButton.Visible = true;
     private void BuildDestinationLayout()
@@ -42,10 +15,7 @@ internal sealed partial class ActionSection
         _versionsDestination = BuildDestination("Versions", LauncherComponentTheme.CyanAccent);
         _modsDestination = BuildDestination("Mods", new Color(0.72f, 0.46f, 0.9f));
         _helpDestination = BuildDestination("Help", LauncherComponentTheme.TextSecondary);
-        MoveTo(_homeDestination, _homeJourney);
-        MoveTo(_homeDestination, _launchButton);
-        MoveTo(_homeDestination, _retryButton);
-        _homeDestination.AddChild(BuildHomeShortcuts());
+        BuildDashboard();
         MoveTo(_savesDestination, _saveSyncGroup);
         MoveTo(_versionsDestination, _versionSelectionGroup);
         MoveTo(_versionsDestination, _updateButton);
@@ -172,19 +142,21 @@ internal sealed partial class ActionSection
             Visible = false,
         };
         destination.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(_compact ? 10 : 12, _scale));
+        AddChild(destination);
+        if (title == "Home")
+            return destination;
         var heading = new VBoxContainer
         {
             Name = $"{title}DestinationHeader",
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
         };
         heading.AddThemeConstantOverride("separation", LauncherViewLayoutMetrics.ScaleInt(4, _scale));
-        var titleLabel = new StyledLabel(title == "Home" ? "Slay the Spire 2" : title, _scale, fontSize: _compact ? 28 : 34, align: HorizontalAlignment.Left);
+        var titleLabel = new StyledLabel(title, _scale, fontSize: _compact ? 28 : 34, align: HorizontalAlignment.Left);
         titleLabel.Name = $"{title}DestinationTitle";
         titleLabel.AddThemeColorOverride("font_color", LauncherComponentTheme.TextPrimary);
         heading.AddChild(titleLabel);
         var description = title switch
         {
-            "Home" => "Your next climb starts here.",
             "Saves" => "Keep your progress within reach.",
             "Versions" => "Choose the build you want to play.",
             "Mods" => "Make the next run your own.",
@@ -198,7 +170,6 @@ internal sealed partial class ActionSection
         heading.AddChild(subtitle);
         heading.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8 * _scale), MouseFilter = Control.MouseFilterEnum.Ignore });
         destination.AddChild(heading);
-        AddChild(destination);
         return destination;
     }
 
@@ -217,6 +188,7 @@ internal sealed partial class ActionSection
     private void ApplyDestinationVisibility()
     {
         _homeDestination.Visible = _destination == LauncherDestination.Home && (_launchButton.Visible || _retryButton.Visible);
+        UpdateDashboardActions();
         _savesDestination.Visible = _destination == LauncherDestination.Saves;
         _versionsDestination.Visible = _destination == LauncherDestination.Versions;
         _modsDestination.Visible = _destination == LauncherDestination.Mods;
@@ -224,71 +196,4 @@ internal sealed partial class ActionSection
     }
 
     internal event Action<LauncherDestination> HomeDestinationPressed;
-    private Control BuildHomeShortcuts()
-    {
-        var group = new VBoxContainer
-        {
-            Name = "HomeShortcuts"
-        };
-        group.AddThemeConstantOverride("separation", LauncherViewLayoutMetrics.ScaleInt(10, _scale));
-        var label = new StyledLabel("YOUR GAME", _scale, fontSize: 12, align: HorizontalAlignment.Left);
-        label.AddThemeColorOverride("font_color", LauncherComponentTheme.TextSecondary);
-        group.AddChild(new Control { CustomMinimumSize = new Vector2(0, 12 * _scale), MouseFilter = Control.MouseFilterEnum.Ignore });
-        group.AddChild(label);
-        AddHomeShortcut(group, LauncherDestination.Saves, "Manage saves", "Sync progress with Steam");
-        AddHomeShortcut(group, LauncherDestination.Versions, "Game version", "Choose, update, or repair your download");
-        AddHomeShortcut(group, LauncherDestination.Mods, "Mods & play style", "Switch between Vanilla and Modded");
-        return group;
-    }
-
-    private void AddHomeShortcut(VBoxContainer group, LauncherDestination destination, string title, string detail)
-    {
-        var button = new StyledButton("", _scale, height: 56)
-        {
-            Name = $"HomeShortcut{destination}",
-            AccessibilityName = title,
-            AccessibilityDescription = detail,
-            TooltipText = detail,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-        };
-        LauncherButtonStyles.ApplySupportAction(button, _scale);
-        var row = new HBoxContainer
-        {
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        };
-        row.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        row.OffsetLeft = 16 * _scale;
-        row.OffsetRight = -16 * _scale;
-        row.AddThemeConstantOverride("separation", LauncherViewLayoutMetrics.ScaleInt(14, _scale));
-        row.AddChild(new TextureRect { Texture = LauncherIcons.Create((int)destination, _scale), StretchMode = TextureRect.StretchModeEnum.KeepCentered, Modulate = LauncherComponentTheme.CyanAccent, MouseFilter = Control.MouseFilterEnum.Ignore, });
-        var copy = new VBoxContainer
-        {
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        foreach (var item in new[]
-        {
-            (title, 16, LauncherComponentTheme.TextPrimary),
-            (detail, 12, LauncherComponentTheme.TextSecondary)
-        }
-
-        )
-        {
-            var line = new StyledLabel(item.Item1, _scale, fontSize: item.Item2, align: HorizontalAlignment.Left)
-            {
-                ClipText = true,
-                TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-            };
-            line.AddThemeColorOverride("font_color", item.Item3);
-            copy.AddChild(line);
-        }
-
-        row.AddChild(copy);
-        row.AddChild(new StyledLabel("›", _scale, fontSize: 24) { MouseFilter = Control.MouseFilterEnum.Ignore });
-        button.AddChild(row);
-        button.Pressed += () => HomeDestinationPressed?.Invoke(destination);
-        group.AddChild(button);
-    }
 }

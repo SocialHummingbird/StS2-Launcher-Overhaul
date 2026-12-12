@@ -5,11 +5,12 @@ namespace STS2Mobile.Launcher;
 
 internal sealed partial class LauncherSessionCoordinator
 {
-    private void HandleFastPath(LauncherModel.FastPathResult result)
+    internal void HandleFastPath(LauncherModel.FastPathOutcome outcome)
     {
-        switch (result.Outcome)
+        switch (outcome)
         {
             case LauncherModel.FastPathOutcome.ReadyToLaunch:
+                _view.ShowSavedSteamLogin();
                 if (_downloads.TryStartAutomaticRepair()
                     || _downloads.TryShowDownloadRecovery())
                 {
@@ -27,6 +28,7 @@ internal sealed partial class LauncherSessionCoordinator
                 break;
 
             case LauncherModel.FastPathOutcome.ShowLogin:
+                _view.SetSteamState(LauncherModel.SessionState.Disconnected);
                 ShowLogin();
                 break;
         }

@@ -1,90 +1,105 @@
+using System.IO;
 using Godot;
 using STS2Mobile.Launcher.Components;
 
 namespace STS2Mobile.Launcher;
+
 internal sealed partial class LauncherView
 {
-    private const int CompactBrandTitleFontSize = 18;
-    private const int CompactBrandRowSeparation = 6;
-    private const int CompactBrandHeaderSeparation = 2;
-    private static Control BuildBrandHeader(LauncherLayoutProfile profile)
-    {
-        if (profile.Compact)
-            return BuildCompactBrandHeader(profile);
-        var scale = profile.Scale;
-        var header = new VBoxContainer();
-        header.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        header.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(6, scale));
-        var row = new HBoxContainer();
-        row.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        row.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(10, scale));
-        row.AddChild(BuildBrandMark(scale, compact: false));
-        row.AddChild(BuildDesktopBrandCopy(scale));
-        header.AddChild(row);
-        header.AddChild(BuildBrandDivider(scale, height: 2));
-        return header;
-    }
-
-    private static ColorRect BuildBrandDivider(float scale, int height) => new()
-    {
-        Color = LauncherComponentTheme.CyanDim,
-        CustomMinimumSize = new Vector2(0, LauncherViewLayoutMetrics.ScaleInt(height, scale)),
-    };
-    private static Control BuildCompactBrandHeader(LauncherLayoutProfile profile)
+    private static (Control Root, HBoxContainer Row, TextureRect Mark, Label Title, Label Status) BuildBrandHeader(LauncherLayoutProfile profile, Control navigation)
     {
         var scale = profile.Scale;
+        int Px(int size) => LauncherViewLayoutMetrics.ScaleInt(size, scale);
         var header = new VBoxContainer();
-        header.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        header.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(CompactBrandHeaderSeparation, scale));
-        var row = new HBoxContainer();
-        row.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        row.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(CompactBrandRowSeparation, scale));
-        row.AddChild(BuildBrandMark(scale, compact: true));
-        row.AddChild(BuildCompactBrandTitle(scale));
+        var row = new HBoxContainer { CustomMinimumSize = new Vector2(0, Px(profile.Compact ? 38 : 52)) };
+        row.AddThemeConstantOverride("separation", Px(8));
         header.AddChild(row);
-        header.AddChild(BuildBrandDivider(scale, height: 1));
-        return header;
+        using var reader = new StreamReader(typeof(LauncherView).Assembly.GetManifestResourceStream("Launcher.Mark"));
+        using var image = new Image();
+        image.LoadSvgFromString(reader.ReadToEnd(), scale * 0.5f);
+        var diameter = Px(profile.Compact ? 35 : 39);
+        var mark = new TextureRect
+        {
+            Name = "LauncherMark",
+            Texture = ImageTexture.CreateFromImage(image),
+            CustomMinimumSize = new Vector2(diameter, diameter),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+        };
+        row.AddChild(mark);
+        var title = new StyledLabel("StS2 Launcher", scale, fontSize: 18, align: HorizontalAlignment.Left)
+        {
+            SizeFlagsHorizontal = profile.Compact ? Control.SizeFlags.ExpandFill : Control.SizeFlags.ShrinkBegin,
+            ClipText = profile.Compact,
+            TextOverrunBehavior = profile.Compact ? TextServer.OverrunBehavior.TrimEllipsis : TextServer.OverrunBehavior.NoTrimming,
+        };
+        row.AddChild(title);
+        if (!profile.Compact)
+            row.AddChild(navigation);
+        var status = new StyledLabel("Steam", scale, fontSize: 13)
+        {
+            Name = "SteamStatus",
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        status.AddThemeColorOverride("font_color", LauncherComponentTheme.TextSecondary);
+        row.AddChild(status);
+        header.AddChild(new ColorRect { Color = new Color("#ffffff16"), CustomMinimumSize = new Vector2(0, Px(1)) });
+        return (header, row, mark, title, status);
     }
 
-    private static StyledLabel BuildCompactBrandTitle(float scale)
+    // The same activity survives folding. Move the navigation, keeping the current destination and live controls.
+    private void UpdateDashboardLayout(Vector2 size)
     {
-        var title = new StyledLabel("StS2 Launcher", scale, fontSize: CompactBrandTitleFontSize);
-        title.HorizontalAlignment = HorizontalAlignment.Left;
-        title.VerticalAlignment = VerticalAlignment.Center;
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        title.ClipText = true;
-        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        title.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherComponentTheme.TextPrimary);
-        return title;
+        var profile = LauncherLayoutProfile.ForViewport(size, _profile.TouchOptimized);
+        var width = size.X / _scale;
+        var wide = !profile.Compact && width >= 740;
+        _brandTitle.AddThemeFontSizeOverride("font_size", LauncherViewLayoutMetrics.ScaleInt(width < 360 ? 16 : 18, _scale));
+        if (_wideDashboard == wide)
+            return;
+
+        _wideDashboard = wide;
+        _brandTitle.ClipText = !wide;
+        _brandTitle.TextOverrunBehavior = wide ? TextServer.OverrunBehavior.NoTrimming : TextServer.OverrunBehavior.TrimEllipsis;
+        _brandTitle.SizeFlagsHorizontal = wide ? Control.SizeFlags.ShrinkBegin : Control.SizeFlags.ExpandFill;
+        var parent = wide ? (Container)_brandRow : _content;
+        _destinationNavigationFrame.Reparent(parent, false);
+        if (wide)
+            parent.MoveChild(_destinationNavigationFrame, _steamStatus.GetIndex());
+        else if (_destinationSafeAreaSpacer != null)
+            parent.MoveChild(_destinationNavigationFrame, _destinationSafeAreaSpacer.GetIndex());
+        for (var i = 0; i < _destinationButtons.Length; i++)
+        {
+            var button = _destinationButtons[i];
+            ConfigureNavigationButton(button, i, wide, _scale);
+            ApplyDestinationButtonStyle(button, button.ButtonPressed);
+        }
+        Actions.SetDashboardWidth(wide);
+        _backdrop.SetWide(wide);
+        _systemSafeAreaInsets = new Vector4(-1, -1, -1, -1);
+        if (wide && _destinationSafeAreaSpacer != null)
+        {
+            _destinationSafeAreaSpacer.CustomMinimumSize = Vector2.Zero;
+            _panel.UpdateSafeAreaContentInsets(0, 0, 0);
+        }
     }
 
-    private static Control BuildDesktopBrandCopy(float scale)
+    internal void ShowSavedSteamLogin() => SetSteamStatus("Saved login");
+
+    internal void SetSteamState(LauncherModel.SessionState state)
     {
-        var copy = new VBoxContainer();
-        copy.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        copy.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(0, scale));
-        var title = new StyledLabel("StS2 Launcher", scale, fontSize: 26);
-        title.HorizontalAlignment = HorizontalAlignment.Left;
-        title.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherComponentTheme.TextPrimary);
-        copy.AddChild(title);
-        return copy;
+        var status = state switch
+        {
+            LauncherModel.SessionState.LoggedIn => "Online",
+            LauncherModel.SessionState.Connecting or LauncherModel.SessionState.Authenticating or
+                LauncherModel.SessionState.VerifyingOwnership => "Connecting",
+            _ => "Offline",
+        };
+        SetSteamStatus(status, online: state == LauncherModel.SessionState.LoggedIn);
     }
 
-    private const int CompactBrandMarkHeight = 26;
-    private static Control BuildBrandMark(float scale, bool compact)
+    private void SetSteamStatus(string status, bool online = false)
     {
-        var height = compact ? CompactBrandMarkHeight : 50;
-        var mark = new HBoxContainer();
-        mark.CustomMinimumSize = new Vector2(LauncherViewLayoutMetrics.ScaleInt(compact ? 12 : 16, scale), LauncherViewLayoutMetrics.ScaleInt(height, scale));
-        mark.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(compact ? 2 : 3, scale));
-        mark.AddChild(BuildBrandMarkStripe(LauncherComponentTheme.OrangeAccent, compact ? 5 : 6, height, scale));
-        mark.AddChild(BuildBrandMarkStripe(LauncherComponentTheme.CyanAccent, compact ? 2 : 3, height, scale));
-        return mark;
+        _steamStatus.Text = $"Steam • {status}";
+        _steamStatus.AddThemeColorOverride("font_color", online ? new Color("#74e4bb") : LauncherComponentTheme.TextSecondary);
     }
-
-    private static ColorRect BuildBrandMarkStripe(Color color, int width, int height, float scale) => new()
-    {
-        Color = color,
-        CustomMinimumSize = new Vector2(LauncherViewLayoutMetrics.ScaleInt(width, scale), LauncherViewLayoutMetrics.ScaleInt(height, scale)),
-    };
 }

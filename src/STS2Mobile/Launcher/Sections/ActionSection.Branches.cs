@@ -12,7 +12,6 @@ internal sealed partial class ActionSection
         _gameBranch = selection.Branch;
         _versionCheckOutcome = LauncherVersionCheckOutcome.None;
         SetVersionPrimaryAction(LauncherVersionPrimaryAction.CheckForUpdates);
-        UpdateHomeStateLine();
         PopulateBranchDropdown();
         UpdateBranchHelpText();
     }
@@ -30,7 +29,6 @@ internal sealed partial class ActionSection
         _gameBranch = LauncherBranchDropdown.NormalizeSelection(_gameBranch, branch).Branch;
         _versionCheckOutcome = LauncherVersionCheckOutcome.None;
         SetVersionPrimaryAction(LauncherVersionPrimaryAction.CheckForUpdates);
-        UpdateHomeStateLine();
         _availableBranches = LauncherBranchDropdown.NormalizeAvailableBranches(branches);
         PopulateBranchDropdown();
         UpdateBranchHelpText();
@@ -58,6 +56,7 @@ internal sealed partial class ActionSection
         _branchHelpLabel.TooltipText = LauncherBranchCatalog.SelectedOptionStatus(_gameBranch, _availableBranches);
         _branchHelpLabel.AccessibilityDescription = _branchHelpLabel.TooltipText;
         UpdateVersionActionAvailability();
+        UpdateDashboardDetails();
     }
 
     private (VBoxContainer Group, OptionButton Dropdown, Label StateLabel) BuildBranchControls(float scale, bool compact)

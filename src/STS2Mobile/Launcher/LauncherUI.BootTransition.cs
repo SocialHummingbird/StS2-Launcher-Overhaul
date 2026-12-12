@@ -20,7 +20,7 @@ internal sealed partial class LauncherUI
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             await tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            AndroidGodotAppBridge.NotifyLauncherFirstFrameReady();
+            AndroidGodotAppBridge.NotifyLauncherFirstFrameReady(_view?.BrandBounds ?? default);
             PatchHelper.Log("Android launcher first rendered frame signalled to native boot transition");
         }
         catch (Exception ex)

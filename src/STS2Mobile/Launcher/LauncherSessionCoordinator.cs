@@ -76,7 +76,7 @@ internal sealed partial class LauncherSessionCoordinator
         )
             return;
 
-        HandleFastPath(result);
+        HandleFastPath(result.Outcome);
         if (!result.ReadyToLaunch)
             StartLocalLoginHandoff();
     }

@@ -15,8 +15,9 @@ internal static class AndroidGodotAppBridge
 
     internal static void RestartApp() => CallVoid("restartApp");
 
-    internal static void NotifyLauncherFirstFrameReady()
-        => CallVoid("notifyLauncherFirstFrameReady");
+    internal static void NotifyLauncherFirstFrameReady(Rect2 mark)
+        => CallVoid("notifyLauncherFirstFrameReady", Mathf.RoundToInt(mark.GetCenter().X),
+            Mathf.RoundToInt(mark.GetCenter().Y), Mathf.RoundToInt(mark.Size.X));
 
     internal static void NotifyLauncherUiActive(bool active)
         => CallVoid("notifyLauncherUiActive", active);

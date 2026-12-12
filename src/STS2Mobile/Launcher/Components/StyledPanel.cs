@@ -50,6 +50,8 @@ internal sealed class StyledPanel : CenterContainer
     private readonly float _baseContentMarginTop;
     private Vector3 _safeAreaContentInsets;
 
+    internal PanelContainer Surface => _panelContainer;
+
     internal void AddContent(Control control)
         => Content.AddChild(control);
 

@@ -41,7 +41,7 @@ internal sealed partial class ActionSection
     {
         _modsLaunchSummaryLabel.Text = "Checking mod files...";
         _homeSaveNamespace = LauncherModsPresentationState.PendingSaveNamespaceLabel;
-        UpdateHomeStateLine();
+        UpdateDashboardDetails();
         foreach (var row in _modRows)
             row.RuntimeResult.Text = "Checking last launch result...";
     }
@@ -55,20 +55,14 @@ internal sealed partial class ActionSection
         var saveSummary = presentation.SaveNamespaceLabel is "Modded saves" or "Vanilla saves"
             ? "Uses " + presentation.SaveNamespaceLabel : presentation.SaveNamespaceLabel;
         _modsLaunchSummaryLabel.Text = moddedMode ? $"{saveSummary} \u00B7 {enabledModCount} enabled" : saveSummary;
-        RefreshModModeButtons(moddedMode, presentation.EnabledCount);
-        ApplyModJourneyPresentation(moddedMode, presentation.EnabledCount, presentation.SaveNamespaceLabel);
+        RefreshModModeButtons(moddedMode);
+        UpdateDashboardMods(presentation);
+        _homeSaveNamespace = PresentationText(presentation.SaveNamespaceLabel, moddedMode && presentation.EnabledCount > 0
+            ? LauncherModsPresentationState.PendingSaveNamespaceLabel : "Vanilla saves");
+        _contextualPlayLabel = moddedMode ? "Play Modded" : "Play Vanilla";
+        ApplyContextualPlayLabel();
         RefreshModList(presentation.Mods);
         UpdateBranchHelpText();
-    }
-
-    private void ApplyModJourneyPresentation(bool moddedMode, int enabledCount, string saveNamespace)
-    {
-        saveNamespace = PresentationText(saveNamespace, moddedMode && enabledCount > 0
-            ? LauncherModsPresentationState.PendingSaveNamespaceLabel : "Vanilla saves");
-        _homeSaveNamespace = saveNamespace;
-        UpdateHomeStateLine();
-        _contextualPlayLabel = moddedMode ? ModdedPlayLabel(enabledCount) : "Play Vanilla";
-        ApplyContextualPlayLabel();
     }
 
     private void ApplyContextualPlayLabel()
@@ -76,9 +70,10 @@ internal sealed partial class ActionSection
         SetCompactActionButtonText(_launchButton, _contextualPlayLabel);
     }
 
-    private static string ModdedPlayLabel(int enabledCount) => $"Play Modded \u00B7 {enabledCount} {(enabledCount == 1 ? "mod" : "mods")}";
-    private void RefreshModModeButtons(bool moddedMode, int enabledCount)
+    private void RefreshModModeButtons(bool moddedMode)
     {
+        _homeVanilla.SetPressedNoSignal(!moddedMode);
+        _homeModded.SetPressedNoSignal(moddedMode);
         ApplyToggle(_playVanillaButton, !moddedMode, _compact ? "Vanilla" : !moddedMode ? "Vanilla \u00B7 Selected" : "Vanilla");
         ApplyToggle(_playModdedButton, moddedMode, _compact ? "Modded" : moddedMode ? "Modded \u00B7 Selected" : "Modded");
         _playVanillaButton.AccessibilityName = "Vanilla";

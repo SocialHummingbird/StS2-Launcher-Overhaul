@@ -8,6 +8,7 @@ internal sealed partial class LauncherView
     {
         _panelBaseY = _panel.Position.Y + _keyboardOffset;
         _panel.UpdateSizeFromViewport(viewportSize, _profile.PanelHeightRatio);
+        UpdateDashboardLayout(viewportSize);
         UpdateCompactStickyTaskHeader(viewportSize);
         UpdateCompactSectionResponsiveRows(viewportSize);
         UpdateDiagnosticsLogViewport(viewportSize);
@@ -46,6 +47,8 @@ internal sealed partial class LauncherView
 
     internal void UpdateKeyboardOffset()
     {
+        if (!DisplayServer.HasFeature(DisplayServer.Feature.VirtualKeyboard))
+            return;
         var kbHeight = DisplayServer.VirtualKeyboardGetHeight();
         if (kbHeight > 0)
         {
@@ -98,7 +101,7 @@ internal sealed partial class LauncherView
                 }
                 catch
                 {
-                // Some Android backends may already have removed the IME connection.
+                    // Some Android backends may already have removed the IME connection.
                 }
 
                 AndroidGodotAppBridge.NotifyLauncherTextEditingRequested(false);

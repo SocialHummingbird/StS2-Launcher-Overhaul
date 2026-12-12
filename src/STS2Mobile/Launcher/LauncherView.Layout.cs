@@ -25,7 +25,6 @@ internal sealed partial class LauncherView
         content.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
         content.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(profile.Compact ? LauncherViewLayoutMetrics.CompactRootColumnSeparation : LauncherViewLayoutMetrics.RootColumnSeparation, profile.Scale));
         panel.AddContent(content);
-        content.AddChild(BuildBrandHeader(profile));
         var androidCompositionRefresh = new ColorRect
         {
             Color = Colors.Transparent,
@@ -124,16 +123,14 @@ internal sealed partial class LauncherView
         var buttons = new Button[labels.Length];
         for (var i = 0; i < labels.Length; i++)
         {
-            var button = new StyledButton(labels[i], profile.Scale, fontSize: profile.Compact ? 12 : 14, height: 66)
+            var button = new StyledButton(labels[i], profile.Scale, fontSize: profile.Compact ? 12 : 14, height: profile.Compact ? 66 : 52)
             {
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 FocusMode = Control.FocusModeEnum.All,
                 ToggleMode = true,
-                Icon = LauncherIcons.Create(i, profile.Scale * (profile.Compact ? 0.83f : 0.75f)),
-                IconAlignment = HorizontalAlignment.Center,
-                VerticalIconAlignment = VerticalAlignment.Top,
                 TooltipText = labels[i],
             };
+            ConfigureNavigationButton(button, i, !profile.Compact, profile.Scale);
             LauncherButtonStyles.ApplySupportAction(button, profile.Scale);
             navigation.AddChild(button);
             buttons[i] = button;
@@ -142,9 +139,19 @@ internal sealed partial class LauncherView
         return new DestinationNavigation(frame, buttons);
     }
 
+    private static void ConfigureNavigationButton(Button button, int index, bool wide, float scale)
+    {
+        button.Icon = LauncherIcons.Create(index, scale * (wide ? 0.75f : 0.83f));
+        button.IconAlignment = wide ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+        button.VerticalIconAlignment = wide ? VerticalAlignment.Center : VerticalAlignment.Top;
+        button.AddThemeFontSizeOverride("font_size", LauncherViewLayoutMetrics.ScaleInt(wide ? 14 : 12, scale));
+        var minWidth = wide && index == (int)LauncherDestination.Versions ? 92 * scale : 0;
+        button.CustomMinimumSize = new Vector2(minWidth, LauncherViewLayoutMetrics.ScaleInt(wide ? 52 : 66, scale));
+    }
+
     internal void UpdateSystemInsets()
     {
-        if (!_profile.Compact || !OperatingSystem.IsAndroid())
+        if (_wideDashboard || !OperatingSystem.IsAndroid())
             return;
         var safeArea = DisplayServer.GetDisplaySafeArea();
         if (safeArea.Size.X <= 0 || safeArea.Size.Y <= 0)

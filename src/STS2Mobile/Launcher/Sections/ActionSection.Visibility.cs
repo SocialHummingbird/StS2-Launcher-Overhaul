@@ -103,7 +103,7 @@ internal sealed partial class ActionSection
     private void ShowUpdateButton(bool visible)
     {
         _updateButton.Visible = visible;
-        _updateButton.Disabled = false;
+        SetUpdateButtonDisabled(false);
         SetVersionPrimaryAction(LauncherVersionPrimaryAction.CheckForUpdates);
     }
 

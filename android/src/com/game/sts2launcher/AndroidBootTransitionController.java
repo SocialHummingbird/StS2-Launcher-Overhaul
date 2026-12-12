@@ -16,12 +16,10 @@ import android.view.animation.LinearInterpolator;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 
-import androidx.core.splashscreen.SplashScreen;
-
 final class AndroidBootTransitionController {
 	private static final String TAG = "STS2Mobile";
 	private static final long WATCHDOG_MS = 30_000L;
-	private static final int FALLBACK_SPLASH_CONTAINER_DP = 198;
+	private static final int ROUTING_MARK_DP = 144;
 	private static boolean processTransitionConsumed;
 
 	interface TimelineLogger {
@@ -42,14 +40,15 @@ final class AndroidBootTransitionController {
 	private AndroidBootIdentityView identityView;
 	private AnimatorSet animation;
 	private AndroidBootSequence.Phase activeSequencePhase;
-	private float registrationOffsetPx;
+	private int markX;
+	private int markY;
+	private int markSize;
 	private boolean destroyed;
 	private boolean launcherReadyLogged;
 	private boolean presentationCleanupNotified;
 
-	static AndroidBootTransitionController install(
+	static AndroidBootTransitionController create(
 		Activity activity,
-		SplashScreen splashScreen,
 		boolean pendingNormalLaunch,
 		boolean pendingSafeLaunch,
 		boolean explicitSkip,
@@ -69,14 +68,12 @@ final class AndroidBootTransitionController {
 			}
 		}
 
-		AndroidBootTransitionController controller = new AndroidBootTransitionController(
+		return new AndroidBootTransitionController(
 			activity,
 			decision,
 			logger,
 			presentationCleanup
 		);
-		controller.installSplashExitListener(splashScreen);
-		return controller;
 	}
 
 	private AndroidBootTransitionController(
@@ -92,7 +89,12 @@ final class AndroidBootTransitionController {
 		this.reducedMotion = detectReducedMotion(activity);
 	}
 
-	private void installSplashExitListener(SplashScreen splashScreen) {
+	boolean isPresenting() {
+		return overlay != null;
+	}
+
+	// LauncherActivity owns the system splash. GodotApp can open without a splash exit callback.
+	void attachToWindow() {
 		if (!decision.shouldPlay()) {
 			logger.record("boot transition skipped", decision.reason());
 			return;
@@ -105,49 +107,26 @@ final class AndroidBootTransitionController {
 		if (reducedMotion) {
 			logger.record("boot transition reduced-motion", "directFadeMs=200");
 		}
-		splashScreen.setOnExitAnimationListener(provider -> {
-			try {
-				if (destroyed || readinessGate.isTerminal()) {
-					logger.record(
-						"boot transition splash-exit ignored",
-						destroyed ? "activity-destroyed" : "transition-terminal"
-					);
-					return;
-				}
-				int splashContainerSize = 0;
-				try {
-					View systemIcon = provider.getIconView();
-					if (systemIcon != null) {
-						splashContainerSize = Math.min(systemIcon.getWidth(), systemIcon.getHeight());
-					}
-				} catch (Throwable error) {
-					logger.record(
-						"boot transition sizing fallback",
-						"provider-icon-unavailable:" + error.getClass().getSimpleName()
-					);
-				}
-				attachOverlay(splashContainerSize);
-			} catch (Throwable error) {
-				mainHandler.removeCallbacks(watchdog);
-				removeOverlay();
-				notifyPresentationCleanup();
-				Log.e(TAG, "Boot transition overlay installation failed", error);
-				logger.record(
-					"boot transition skipped",
-					"overlay-install-failed:" + error.getClass().getSimpleName()
-				);
-			} finally {
-				provider.remove();
-			}
-		});
+		try {
+			attachOverlay();
+		} catch (RuntimeException error) {
+			mainHandler.removeCallbacks(watchdog);
+			removeOverlay();
+			notifyPresentationCleanup();
+			Log.e(TAG, "Boot transition overlay installation failed", error);
+			logger.record("boot transition skipped", "overlay-install-failed:" + error.getClass().getSimpleName());
+		}
 	}
 
-	void notifyLauncherReady() {
+	void notifyLauncherReady(int x, int y, int size) {
 		mainHandler.post(() -> {
 			if (destroyed || launcherReadyLogged) {
 				return;
 			}
 			launcherReadyLogged = true;
+			markX = x;
+			markY = y;
+			markSize = size;
 			suppressInputMethod();
 			logger.record(
 				"boot transition launcher-ready",
@@ -167,7 +146,7 @@ final class AndroidBootTransitionController {
 		removeOverlay();
 	}
 
-	private void attachOverlay(int splashContainerSize) {
+	private void attachOverlay() {
 		if (destroyed || readinessGate.isTerminal() || overlay != null) {
 			return;
 		}
@@ -177,19 +156,19 @@ final class AndroidBootTransitionController {
 		overlay.setClickable(true);
 		overlay.setFocusable(true);
 		overlay.setFocusableInTouchMode(true);
-		overlay.setOnTouchListener((view, event) -> true);
+		overlay.setContentDescription("Skip intro");
+		overlay.setOnClickListener(view -> {
+			if (animation != null) {
+				cancelAnimation();
+				completeAnimation("skipped-by-tap");
+			}
+		});
 		overlay.setElevation(1000.0f);
 
-		if (splashContainerSize <= 0) {
-			splashContainerSize = Math.round(
-				FALLBACK_SPLASH_CONTAINER_DP * activity.getResources().getDisplayMetrics().density
-			);
-		}
 		identityView = new AndroidBootIdentityView(activity);
-		identityView.setGodotContainerSizePx(splashContainerSize);
-		identityView.resetVisualState();
-		registrationOffsetPx = AndroidBootSequence.REGISTRATION_OFFSET_DP
-			* activity.getResources().getDisplayMetrics().density;
+		identityView.setGodotContainerSizePx(Math.round(
+			ROUTING_MARK_DP * activity.getResources().getDisplayMetrics().density
+		));
 		overlay.addView(
 			identityView,
 			new FrameLayout.LayoutParams(
@@ -221,11 +200,14 @@ final class AndroidBootTransitionController {
 			return;
 		}
 
+		identityView.setHeaderTarget(markX, markY, markSize);
 		animation = reducedMotion ? createReducedMotionAnimation() : createFullAnimation();
 		animation.addListener(new AnimatorListenerAdapter() {
 			@Override
 			public void onAnimationEnd(Animator animator) {
-				completeAnimation();
+				completeAnimation(reducedMotion
+					? "reduced-motion; durationMs=" + AndroidBootSequence.REDUCED_MOTION_DURATION_MS
+					: "full-sequence; durationMs=" + AndroidBootSequence.FULL_DURATION_MS);
 			}
 		});
 		animation.start();
@@ -276,24 +258,11 @@ final class AndroidBootTransitionController {
 			);
 		}
 
-		identityView.setGodotOpacity(frame.godotOpacity());
-		identityView.setGodotScale(frame.godotScale());
-		identityView.setIdentityOpacity(frame.identityOpacity());
-		identityView.setIdentityScale(frame.identityScale());
-		identityView.setCyanOpacity(frame.cyanOpacity());
-		identityView.setOrangeOpacity(frame.orangeOpacity());
-		identityView.setResolvedOpacity(frame.resolvedOpacity());
-		identityView.setWordmarkOpacity(frame.wordmarkOpacity());
-		identityView.setCyanOffsetX(frame.cyanOffsetX() * registrationOffsetPx);
-		identityView.setCyanOffsetY(frame.cyanOffsetY() * registrationOffsetPx);
-		identityView.setOrangeOffsetX(frame.orangeOffsetX() * registrationOffsetPx);
-		identityView.setOrangeOffsetY(frame.orangeOffsetY() * registrationOffsetPx);
-		identityView.setRevealProgress(frame.revealProgress());
-		identityView.setPulseStrength(frame.pulseStrength());
+		identityView.setFrame(frame);
 		overlay.setAlpha(frame.overlayOpacity());
 	}
 
-	private void completeAnimation() {
+	private void completeAnimation(String detail) {
 		if (readinessGate.onCompleted() != AndroidBootTransitionPolicy.Event.COMPLETED) {
 			return;
 		}
@@ -302,12 +271,7 @@ final class AndroidBootTransitionController {
 		notifyPresentationCleanup();
 		animation = null;
 		activeSequencePhase = null;
-		logger.record(
-			"boot transition completed",
-			reducedMotion
-				? "reduced-motion; durationMs=" + AndroidBootSequence.REDUCED_MOTION_DURATION_MS
-				: "full-sequence; durationMs=" + AndroidBootSequence.FULL_DURATION_MS
-		);
+		logger.record("boot transition completed", detail);
 	}
 
 	private void handleWatchdog() {

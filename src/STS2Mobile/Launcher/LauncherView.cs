@@ -26,6 +26,14 @@ internal sealed partial class LauncherView
 
     private readonly Control _parent;
     private readonly StyledPanel _panel;
+    private readonly TextureRect _brandMark;
+    private readonly VBoxContainer _content;
+    private readonly HBoxContainer _brandRow;
+    private readonly Label _brandTitle;
+    private bool _wideDashboard;
+    private readonly Label _steamStatus;
+    private readonly LauncherBackdrop _backdrop;
+    internal Rect2 BrandBounds => _brandMark.GetGlobalRect();
     internal Node LaunchLifetimeHost => _panel;
 
     private readonly ColorRect _androidCompositionRefresh;
@@ -67,6 +75,16 @@ internal sealed partial class LauncherView
         var shell = BuildShell(parent, profile, dismissKeyboard);
         _parent = parent;
         _panel = shell.Panel;
+        _backdrop = new LauncherBackdrop(_panel.Surface, profile);
+        var navigation = BuildDestinationNavigation(profile);
+        var header = BuildBrandHeader(profile, navigation.Root);
+        _content = shell.Content;
+        _brandRow = header.Row;
+        _brandTitle = header.Title;
+        _wideDashboard = !profile.Compact;
+        _brandMark = header.Mark;
+        _steamStatus = header.Status;
+        shell.Content.AddChild(header.Root);
         _androidCompositionRefresh = shell.AndroidCompositionRefresh;
         _panelBaseY = shell.Panel.Position.Y;
         _scale = profile.Scale;
@@ -104,12 +122,10 @@ internal sealed partial class LauncherView
         DiagnosticsDrawer = diagnostics.Drawer;
         DiagnosticsToggle = diagnostics.Toggle;
         Actions.HelpDiagnosticsHost.AddChild(BuildHelpAttributionFooter(_profile.Scale, _profile.Compact));
-        var navigation = BuildDestinationNavigation(profile);
-        shell.Content.AddChild(navigation.Root);
-        if (!profile.Compact)
-            shell.Content.MoveChild(navigation.Root, 1);
+        if (profile.Compact)
+            shell.Content.AddChild(navigation.Root);
         _destinationNavigationFrame = navigation.Root;
-        _destinationSafeAreaSpacer = profile.Compact && OperatingSystem.IsAndroid() ? new Control
+        _destinationSafeAreaSpacer = OperatingSystem.IsAndroid() ? new Control
         {
             MouseFilter = Control.MouseFilterEnum.Ignore
         }
@@ -118,6 +134,7 @@ internal sealed partial class LauncherView
         if (_destinationSafeAreaSpacer is not null)
             shell.Content.AddChild(_destinationSafeAreaSpacer);
         _destinationButtons = navigation.Buttons;
+        UpdateDashboardLayout(profile.ViewportSize);
         UpdateSystemInsets();
         WireDestinationNavigation();
         SelectDestination(LauncherDestination.Home);

@@ -15,29 +15,24 @@ The cold-start transition is silent and uses vector assets. It borrows the struc
 
 - The full transition runs only for the first ordinary launcher start in a process.
 - Pending Start Game, Safe Start, return-to-launcher restarts, and deliberate game restarts skip it.
-- The Godot mark remains visible for real initialization time; the exact four-second sequence starts only after the launcher-first-frame bridge fires.
+- The Godot mark stays visible during initialization. The 2.1-second intro starts once the window overlay and the first rendered launcher frame are both ready.
 - Reduced-motion devices receive a direct 200 ms fade with no icon hold.
-- The overlay blocks touch only while visible and is removed from the view hierarchy on completion.
+- Tapping the running intro skips to the launcher. The overlay consumes the tap and is removed on completion. A pending Steam sign-in panel waits until the overlay is gone before requesting focus.
 - A 30-second watchdog removes the overlay if launcher construction or readiness signalling fails.
-- Repeated splash-exit callbacks are ignored after completion or timeout, and IME suppression is posted twice during overlay attachment to cover Samsung window-focus timing.
+- Android can deliver the system splash to the routing activity alone. GodotApp attaches its overlay directly after creating the window, independently of a splash-exit callback. It suppresses the keyboard on attachment and again on the next main-loop pass.
 - `last_startup_timeline.txt` records installed, skipped, launcher-ready, completed, reduced-motion, and timeout phases.
 - The generated bootstrap project disables Godot's separate boot image. Downloaded game PCKs and shader-warmup behavior are unchanged.
 
 ## Visual sequence
 
-`AndroidBootSequence` owns one contiguous 4,000 ms clock. Every visual channel is derived from these phase boundaries:
+`AndroidBootSequence` samples the intro from one clock. The animation does not impose a deadline on initialization.
 
-| Phase | Timeline | Presentation |
+| Phase | Starts at | Presentation |
 | --- | ---: | --- |
-| `registration` | 0-450 ms | The Godot mark fades and scales from 100% to 84% while offset cyan and orange identity layers establish the next mark. |
-| `separation` | 450-700 ms | Both marks clear for a deliberate 250 ms near-black separation. |
-| `identity-reveal` | 700-1,500 ms | Cyan and orange layers converge, the identity scales from 82% through 103.5%, and the resolved full-colour mark appears. |
-| `final-settle` | 1,500-1,850 ms | The resolved mark compresses through 99.2%, returns once to 100%, and then reveals the live `StS2 LAUNCHER` wordmark. |
-| `confirmation-hold` | 1,850-3,050 ms | The completed identity remains stable for 1,200 ms. |
-| `identity-pulse` | 3,050-3,300 ms | One 1.4% pulse gives the confirmed identity a restrained tactile response. |
-| `launcher-handoff` | 3,300-4,000 ms | The overlay fades out over the already-rendered launcher and is then removed from the hierarchy. |
-
-This timing starts only after native overlay attachment and the managed first-frame readiness signal are both present. Runtime initialization before readiness is not forced into a fixed duration.
+| `cloud-trace` | 0 ms | The Godot mark fades as the cyan cloud outline draws around the centre. |
+| `key-reveal` | 230 ms | The orange key emerges inside the ring. |
+| `wordmark` | 510 ms | The launcher name appears under the resolved emblem. |
+| `launcher-handoff` | 1,350 ms | The emblem moves to the header position measured by Godot. The overlay fades from 1,680 to 2,100 ms. |
 
 ## Presentation ownership
 

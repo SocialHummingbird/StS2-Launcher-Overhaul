@@ -5,6 +5,8 @@ param(
         "guard",
         "download",
         "ready",
+        "saved-login",
+        "modded",
         "error"
     )]
     [string]$Fixture = "ready",

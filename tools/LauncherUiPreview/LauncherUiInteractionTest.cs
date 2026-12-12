@@ -14,6 +14,31 @@ namespace LauncherUiPreview;
 
 internal static class LauncherUiInteractionTest
 {
+    internal static void AssertDashboardGeometry(Control root)
+    {
+        var home = FindUniqueVisibleNamed<Control>(root, "HomeDestination");
+        var scroll = FindUniqueVisibleNamed<ScrollContainer>(root, "LauncherPrimaryScroll");
+        foreach (var target in new[] { "HomeSaveDetail", "HomeVersionDetail" })
+        {
+            var detail = FindUniqueVisibleNamed<Label>(home, target);
+            Expect(detail.Size.Y >= detail.GetLineHeight() && detail.Size.X > 0,
+                $"{target} lost its text area ({detail.Size}).");
+            Expect(home.GetGlobalRect().Encloses(detail.GetGlobalRect()), $"{target} escaped the dashboard.");
+        }
+        var play = FindUniqueVisibleNamed<Button>(home, "Play");
+        Expect(scroll.GetGlobalRect().Encloses(play.GetGlobalRect()), "Play requires scrolling on Home.");
+        var mark = FindUniqueVisibleNamed<TextureRect>(root, "LauncherMark");
+        Expect(mark.Size.X > 0 && mark.Size.Y > 0 && mark.GetGlobalRect().End.Y <= scroll.GetGlobalRect().Position.Y,
+            "The startup mark has no visible target in the header.");
+        var navigation = FindUniqueVisibleNamed<Control>(root, "DestinationNavigation").GetGlobalRect();
+        var wide = VisibleNamedCount<Control>(root, "HomeWorkshop") > 0;
+        Expect(wide ? navigation.End.Y <= scroll.GetGlobalRect().Position.Y
+            : navigation.Position.Y >= scroll.GetGlobalRect().End.Y, "Navigation overlapped the dashboard.");
+        var name = Descendants<Label>(root).Single(label => IsLiveAndVisible(label) && label.Text == "StS2 Launcher");
+        var nameWidth = name.GetThemeFont("font").GetStringSize(name.Text, fontSize: name.GetThemeFontSize("font_size")).X;
+        Expect(name.Size.X >= nameWidth && name.Size.Y > 0, "The Steam status clipped the launcher name.");
+    }
+
     internal static async Task AssertDownloadProgressMetricsFitAsync(LauncherView view, Control root)
     {
         view.HideActions();
@@ -119,8 +144,47 @@ internal static class LauncherUiInteractionTest
                 });
                 var view = new LauncherView(root, profile);
                 view.ShowLaunchActions("Play", showUpdate: true);
+                view.SetModsPresentation(OverflowPresentation(6));
+                for (int i = 0; i < 5; i++)
+                    await root.ToSignal(root.GetTree(), SceneTree.SignalName.ProcessFrame);
+                AssertDashboardGeometry(root);
+                Expect(Descendants<CheckButton>(FindUniqueVisibleNamed<Control>(root, "HomeWorkshopRows"))
+                    .Count(IsLiveAndVisible) == 4, "Fold shortcuts must leave the full list on Mods.");
+                var firstSwitch = FindUniqueVisibleNamed<CheckButton>(root, "HomeMod0");
+                foreach (var state in new[] { "checked", "unchecked", "checked_disabled", "unchecked_disabled" })
+                {
+                    var switchHeight = firstSwitch.GetThemeIcon(state).GetHeight();
+                    Expect(switchHeight >= 20 * scale, $"Workshop {state} switch is only {switchHeight / scale:0.#} dp tall.");
+                }
+                await Resize(new Vector2I(1080, 2220));
+                AssertDashboardGeometry(root);
+                Expect(VisibleNamedCount<Control>(root, "HomeWorkshop") == 0
+                    && VisibleNamedCount<Button>(root, "HomeShortcutMods") == 1,
+                    "Folding should replace the Workshop column with a Mods card.");
+                Expect(FindUniqueVisibleNamed<Button>(root, "HomeModded").ButtonPressed,
+                    "Folding changed the selected launch mode.");
+                view.SelectDestination(LauncherDestination.Saves);
+                await Resize(size);
+                Expect(VisibleNamedCount<Control>(root, "SavesDestination") == 1,
+                    "Unfolding lost the selected destination.");
+                view.SelectDestination(LauncherDestination.Home);
+                await Resize(size);
+                AssertDashboardGeometry(root);
+                Expect(VisibleNamedCount<Control>(root, "HomeWorkshopRows") == 1
+                    && FindUniqueVisibleNamed<Button>(root, "HomeModded").ButtonPressed,
+                    "Unfolding did not restore the Workshop column and launch mode.");
                 GD.Print($"MODS_SCROLL_TABLET_SCALE={scale}");
                 await AssertModsScrollAfterListGrowthAsync(view, root);
+
+                async Task Resize(Vector2I newSize)
+                {
+                    viewport.Size = newSize;
+                    root.CustomMinimumSize = newSize;
+                    root.Size = newSize;
+                    view.UpdateViewportSize(newSize);
+                    for (var frame = 0; frame < 5; frame++)
+                        await root.ToSignal(root.GetTree(), SceneTree.SignalName.ProcessFrame);
+                }
             }
             finally
             {
@@ -224,7 +288,10 @@ internal static class LauncherUiInteractionTest
                 foreach (var down in new[] { true, false })
                     root.GetViewport().PushInput(new InputEventMouseButton
                     {
-                        Position = point, GlobalPosition = point, ButtonIndex = MouseButton.Left, Pressed = down,
+                        Position = point,
+                        GlobalPosition = point,
+                        ButtonIndex = MouseButton.Left,
+                        Pressed = down,
                     }, true);
                 await Frames(2);
                 Expect(pressed == 1, "The visible Workshop update action must accept one pointer click.");
@@ -244,16 +311,17 @@ internal static class LauncherUiInteractionTest
             var focus = root.GetViewport().GuiGetFocusOwner();
             return $"offset={scroll.ScrollVertical}; value={range.Value}; max={range.MaxValue}; page={range.Page}; viewport={scroll.GetGlobalRect()}; child={child.Size}; minimum={child.GetCombinedMinimumSize()}; focus={focus?.Name}; focusRect={focus?.GetGlobalRect()}";
         }
-        static LauncherModsPresentation OverflowPresentation(int count)
-        {
-            var names = new[] { "ARAM: Mayhem", "BaseLib", "Import Vanilla Saves", "Quick Restart 2", "CookieCursor", "FixtureCrypto" };
-            var mods = names.Take(count).Select((name, index) => new LauncherModPresentationItem(
-                "scroll-fixture:" + index, "scroll-fixture-" + index, name,
-                index < 4 ? "Workshop" : "Manual", true, index < 4, true,
-                LauncherModLastLaunchState.NotTestedYet, false, "Scroll geometry fixture.")).ToArray();
-            return new LauncherModsPresentation(LauncherModPlayMode.Modded, "scroll-fixture", LauncherModsPresentationState.PendingSaveNamespaceLabel,
-                mods, mods.Length, mods.Count(mod => mod.Enabled), false);
-        }
+    }
+
+    private static LauncherModsPresentation OverflowPresentation(int count)
+    {
+        var names = new[] { "ARAM: Mayhem", "BaseLib", "Import Vanilla Saves", "Quick Restart 2", "CookieCursor", "FixtureCrypto" };
+        var mods = names.Take(count).Select((name, index) => new LauncherModPresentationItem(
+            "scroll-fixture:" + index, "scroll-fixture-" + index, name,
+            index < 4 ? "Workshop" : "Manual", true, index < 4, true,
+            LauncherModLastLaunchState.NotTestedYet, false, "Scroll geometry fixture.")).ToArray();
+        return new LauncherModsPresentation(LauncherModPlayMode.Modded, "scroll-fixture", LauncherModsPresentationState.PendingSaveNamespaceLabel,
+            mods, mods.Length, mods.Count(mod => mod.Enabled), false);
     }
 
     internal static void Run(LauncherView view, Control root)
@@ -279,7 +347,43 @@ internal static class LauncherUiInteractionTest
         );
         WireEvents(view, events, branchSwitch.GameBranchChanged);
 
+        // A background update check keeps Home visible while Steam connects.
+        var session = new LauncherSessionCoordinator(model, view, launch, downloads,
+            action => action(), isUpdateCheckRunning: () => true);
+        session.HandleFastPath(LauncherModel.FastPathOutcome.ShowLogin);
+        AssertVisibleLabelText(root, "SteamStatus", "Steam • Offline");
+        view.SetLoginFormVisible(visible: false, disabled: false);
+        session.HandleFastPath(LauncherModel.FastPathOutcome.ReadyToLaunch);
+        AssertVisibleLabelText(root, "SteamStatus", "Steam • Saved login");
+        view.SetSaveSyncPresentation(UpToDateSavePresentation());
+        AssertVisibleLabelText(root, "SteamStatus", "Steam • Saved login");
+        session.UpdateUI(LauncherModel.SessionState.Connecting);
+        AssertVisibleLabelText(root, "SteamStatus", "Steam • Connecting");
+        session.UpdateUI(LauncherModel.SessionState.VerifyingOwnership);
+        AssertVisibleLabelText(root, "SteamStatus", "Steam • Connecting");
+        session.UpdateUI(LauncherModel.SessionState.Failed);
+        AssertVisibleLabelText(root, "SteamStatus", "Steam • Offline");
+        session.UpdateUI(LauncherModel.SessionState.Authenticating);
+        AssertVisibleLabelText(root, "SteamStatus", "Steam • Connecting");
+        session.UpdateUI(LauncherModel.SessionState.LoggedIn);
+        AssertVisibleLabelText(root, "SteamStatus", "Steam • Online");
+
         AssertNavigationAndStatusShell(view, root);
+        view.SelectDestination(LauncherDestination.Home);
+        view.SetLaunchControlsDisabled(true);
+        Expect(FindUniqueVisibleNamed<Button>(root, "HomeModded").Disabled &&
+            FindUniqueVisibleNamed<Button>(root, "HomeVanilla").Disabled, "Home ignored the launch lock.");
+        view.SetLaunchControlsDisabled(false);
+        if (VisibleNamedCount<Control>(root, "HomeWorkshop") != 0)
+        {
+            view.SetWorkshopButtonsDisabled(true);
+            Expect(FindUniqueVisibleNamed<Button>(root, "HomeWorkshopSync").Disabled, "Home ignored the Workshop lock.");
+            view.SetWorkshopButtonsDisabled(false);
+            view.SetSaveSyncControlsDisabled(true);
+            Expect(FindUniqueVisibleNamed<Button>(root, "HomeSaveSync").Disabled, "Home ignored the save lock.");
+            view.SetSaveSyncControlsDisabled(false);
+            _ = FindUniqueVisibleNamed<Button>(root, "HomeCheckVersion");
+        }
         foreach (var destination in new[] { LauncherDestination.Saves, LauncherDestination.Versions, LauncherDestination.Mods })
         {
             view.SelectDestination(LauncherDestination.Home);
@@ -336,7 +440,7 @@ internal static class LauncherUiInteractionTest
         AssertReadyHome(
             root,
             "Public \u00B7 Modded saves \u00B7 Synced",
-            "Play Modded \u00B7 1 mod"
+            "Play Modded"
         );
         Press(root, "Mods");
         PressImporterToggle(root);
@@ -437,6 +541,31 @@ internal static class LauncherUiInteractionTest
         Expect(events.ShowLastError == 1, "View last error did not route exactly once.");
         Expect(events.CopyRawLog == 1, "Copy launcher log did not route exactly once.");
         Expect(events.ModsSelectionChanged == 5, "Mode selectors or the importer toggle did not persist each change.");
+
+        FindUniqueVisibleNamed<Button>(root, "HomeModded").EmitSignal(Button.SignalName.Pressed);
+        AssertPersistedSelection(LauncherModPlayMode.Modded, importerEnabled: true);
+        view.SetModsPresentation(CurrentModdedPresentation());
+        if (VisibleNamedCount<Control>(root, "HomeWorkshop") > 0)
+        {
+            FindUniqueVisibleNamed<CheckButton>(root, "HomeMod0").EmitSignal(Button.SignalName.Pressed);
+            AssertPersistedSelection(LauncherModPlayMode.Modded, importerEnabled: false);
+            FindUniqueVisibleNamed<Button>(root, "HomeSaveSync").EmitSignal(Button.SignalName.Pressed);
+            FindUniqueVisibleNamed<Button>(root, "HomeWorkshopSync").EmitSignal(Button.SignalName.Pressed);
+            view.SetUpdateCheckBusy(true);
+            Expect(FindUniqueVisibleNamed<Button>(root, "HomeCheckVersion").Disabled, "Home allowed a duplicate update check.");
+            view.SetUpdateCheckBusy(false);
+            view.SetVersionPrimaryAction(LauncherVersionPrimaryAction.CheckForUpdates);
+            FindUniqueVisibleNamed<Button>(root, "HomeCheckVersion").EmitSignal(Button.SignalName.Pressed);
+            Expect(events.SaveSyncNow == 2 && events.WorkshopUpdate == 2 && events.CheckForUpdates == 2,
+                "Dashboard quick actions must forward exactly one request each.");
+            view.SetVersionPrimaryAction(LauncherVersionPrimaryAction.UpdateSelectedVersion);
+            FindUniqueVisibleNamed<Button>(root, "HomeCheckVersion").EmitSignal(Button.SignalName.Pressed);
+            Expect(events.UpdateSelectedVersion == 2, "Dashboard did not follow the selected version update action.");
+            FindUniqueVisibleNamed<CheckButton>(root, "HomeMod0").EmitSignal(Button.SignalName.Pressed);
+        }
+        FindUniqueVisibleNamed<Button>(root, "HomeVanilla").EmitSignal(Button.SignalName.Pressed);
+        AssertPersistedSelection(LauncherModPlayMode.Vanilla, importerEnabled: true);
+        view.SetModsPresentation(VanillaFailedPresentation());
 
         AssertDownloadPauseResume(view, root, events);
         DownloadViewUpdate.AutomaticRepairStarted().Apply(view, launch);
@@ -1239,7 +1368,8 @@ internal static class LauncherUiInteractionTest
         var buttons = Descendants<Button>(home)
             .Where(button => IsLiveAndVisible(button) && button is not OptionButton)
             .ToArray();
-        Expect(buttons.Length == 4, "Home intervention lost its retry or management shortcuts.");
+        Expect(buttons.Length == 4 && buttons.Count(b => b.Name.ToString().StartsWith("HomeShortcut")) == 3,
+            "Retry must retain all management shortcuts without offering launch controls.");
         Expect(RenderedButtonText(buttons[0]) == "Try Again", "Home retry was not concise.");
         Expect(!buttons[0].Disabled, "Home retry was disabled.");
         Expect(
@@ -1256,7 +1386,8 @@ internal static class LauncherUiInteractionTest
         buttons = Descendants<Button>(home)
             .Where(button => IsLiveAndVisible(button) && button is not OptionButton)
             .ToArray();
-        Expect(buttons.Length == 5, "Launch failure did not expose Play, help, and management shortcuts.");
+        Expect(buttons.Count(b => b.Name.ToString().StartsWith("HomeShortcut")) == 3 && buttons.Any(b => b.Name == "Play"),
+            "Launch failure did not retain Play and management shortcuts.");
         Expect(
             buttons.Count(button => button.HasMeta("launcher_primary_action")
                 && button.GetMeta("launcher_primary_action").AsBool()) == 1,
@@ -1285,15 +1416,15 @@ internal static class LauncherUiInteractionTest
     )
     {
         var home = FindUniqueVisibleNamed<Control>(root, "HomeDestination");
-        AssertVisibleLabelText(root, "HomeStateLine", expectedStateLine);
-        var journey = FindUniqueVisibleNamed<Control>(root, "HomeJourney");
-        Expect(
-            Descendants<Label>(journey)
-                .Where(IsLiveAndVisible)
-                .Select(label => label.Text)
-                .SequenceEqual(new[] { expectedStateLine }),
-            "Healthy Home contained more than its compact state line."
-        );
+        var state = expectedStateLine.Split(" · ");
+        var version = FindUniqueVisibleNamed<Label>(root, "HomeVersionDetail");
+        var save = FindUniqueVisibleNamed<Label>(root, "HomeSaveDetail");
+        Expect(version.Text.StartsWith(state[0], StringComparison.Ordinal), "Home did not show the selected version.");
+        Expect(save.Text.Contains(state[1]) && save.Text.Contains(state[2]), "Home lost the current save namespace or sync status.");
+        var vanilla = FindUniqueVisibleNamed<Button>(root, "HomeVanilla");
+        var modded = FindUniqueVisibleNamed<Button>(root, "HomeModded");
+        Expect(vanilla.ButtonPressed != modded.ButtonPressed && modded.ButtonPressed == expectedPlay.StartsWith("Play Modded"),
+            "Dashboard mode selection disagreed with Play.");
         foreach (var removed in new[]
         {
             "HomeJourneyRows",
@@ -1309,16 +1440,12 @@ internal static class LauncherUiInteractionTest
         var buttons = Descendants<Button>(home)
             .Where(button => IsLiveAndVisible(button) && button is not OptionButton)
             .ToArray();
-        Expect(buttons.Length == 4, "Ready Home must expose Play and three management shortcuts.");
-        Expect(buttons.Count(button => button.HasMeta("launcher_primary_action")) == 1,
-            "Home shortcuts competed with the primary Play action.");
-        Expect(RenderedButtonText(buttons[0]) == expectedPlay, $"Ready Home action was '{RenderedButtonText(buttons[0])}'.");
-        Expect(!buttons[0].Disabled, "Ready Home Play was disabled.");
-        Expect(
-            buttons[0].HasMeta("launcher_primary_action")
-                && buttons[0].GetMeta("launcher_primary_action").AsBool(),
-            "Ready Home Play was not the primary action."
-        );
+        Expect(buttons.Count(b => b.Name.ToString().StartsWith("HomeShortcut")) == 3, "Missing dashboard shortcuts.");
+        var play = FindUniqueVisibleNamed<Button>(home, "Play");
+        Expect(buttons.Count(button => button.HasMeta("launcher_primary_action")) == 1
+            && play.GetMeta("launcher_primary_action").AsBool(), "Play must be the only primary action.");
+        Expect(RenderedButtonText(play) == expectedPlay, $"Ready Home action was '{RenderedButtonText(play)}'.");
+        Expect(!play.Disabled, "Ready Home Play was disabled.");
     }
 
     private static void AssertPrimaryHierarchy(
@@ -1358,9 +1485,11 @@ internal static class LauncherUiInteractionTest
         var secondary = buttons.Where(button => !primary.Contains(button)).ToArray();
         Expect(
             secondary.All(button =>
-                button.CustomMinimumSize.Y <= primary[0].CustomMinimumSize.Y * 0.9f
+                destination == LauncherDestination.Home && button.Name.ToString().StartsWith("HomeShortcut")
+                    ? !button.HasMeta("launcher_primary_action") && button.CustomMinimumSize.Y <= primary[0].CustomMinimumSize.Y * 1.4f
+                    : button.CustomMinimumSize.Y <= primary[0].CustomMinimumSize.Y * 0.9f
             ),
-            $"{destination} secondary actions were not visually smaller than its primary action."
+            $"{destination} secondary actions exceeded their size limit."
         );
     }
 

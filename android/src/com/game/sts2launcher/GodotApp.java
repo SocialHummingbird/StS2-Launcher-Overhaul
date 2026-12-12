@@ -96,6 +96,7 @@ public class GodotApp extends GodotActivity {
 	private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 	private WifiManager.MulticastLock multicastLock;
 	private AndroidBootTransitionController bootTransitionController;
+	private boolean showSteamLoginAfterIntro;
 	private AndroidLauncherImeController launcherImeController;
 	private String gameDir;
 	private AndroidPreparedGameFiles preparedGameFiles;
@@ -195,10 +196,9 @@ public class GodotApp extends GodotActivity {
 		cleanupStaleHttpResponseFiles();
 
 		recordStartupPhase("native splash setup", "Installing splash screen and edge-to-edge");
-		SplashScreen splashScreen = SplashScreen.installSplashScreen(this);
-		bootTransitionController = AndroidBootTransitionController.install(
+		SplashScreen.installSplashScreen(this);
+		bootTransitionController = AndroidBootTransitionController.create(
 			this,
-			splashScreen,
 			pendingGameLaunch && !pendingSafeLaunch,
 			pendingSafeLaunch,
 			explicitBootTransitionSkip,
@@ -210,6 +210,7 @@ public class GodotApp extends GodotActivity {
 		initializeFmodAndroid();
 		recordStartupPhase("native godot super onCreate", "Starting Godot runtime");
 		super.onCreate(savedInstanceState);
+		bootTransitionController.attachToWindow();
 		handoffActivityLifecycle = "created";
 		recordStartupPhase("native godot super onCreate complete", "Godot runtime returned from onCreate");
 		if (pendingGameLaunch) {
@@ -1261,12 +1262,12 @@ public class GodotApp extends GodotActivity {
 		return instance;
 	}
 
-	public void notifyLauncherFirstFrameReady() {
+	public void notifyLauncherFirstFrameReady(int markX, int markY, int markSize) {
 		runOnUiThread(() -> {
 			if (launcherUpdater != null) launcherUpdater.check(false);
 		});
 		if (bootTransitionController != null) {
-			bootTransitionController.notifyLauncherReady();
+			bootTransitionController.notifyLauncherReady(markX, markY, markSize);
 		} else {
 			recordStartupPhase("boot transition launcher-ready", "controller unavailable");
 		}
@@ -1294,6 +1295,10 @@ public class GodotApp extends GodotActivity {
 	private void onBootTransitionPresentationRemoved() {
 		if (launcherImeController != null) {
 			launcherImeController.onBootTransitionCleanup();
+		}
+		if (showSteamLoginAfterIntro) {
+			showSteamLoginAfterIntro = false;
+			showSteamLoginCredentialPanel();
 		}
 	}
 
@@ -1752,13 +1757,14 @@ public class GodotApp extends GodotActivity {
 	}
 
 	public void showSteamLoginCredentialPanel() {
-		if (launcherImeController != null) {
-			launcherImeController.onTextEditingRequested(
-				true,
-				"native-steam-login"
-			);
-		}
 		runOnUiThread(() -> {
+			if (bootTransitionController != null && bootTransitionController.isPresenting()) {
+				showSteamLoginAfterIntro = true;
+				return;
+			}
+			if (launcherImeController != null) {
+				launcherImeController.onTextEditingRequested(true, "native-steam-login");
+			}
 			ensureSteamLoginCredentialPanel();
 			reflowSteamLoginCredentialPanelForCurrentWindow();
 			if (steamLoginCredentialOverlay == null) {
@@ -1788,6 +1794,7 @@ public class GodotApp extends GodotActivity {
 
 	public void hideSteamLoginCredentialPanel() {
 		runOnUiThread(() -> {
+			showSteamLoginAfterIntro = false;
 			if (steamLoginCredentialOverlay != null) {
 				hideKeyboardForSteamLoginCredentialPanel();
 				clearSteamLoginCredentialPanelSensitiveFields();

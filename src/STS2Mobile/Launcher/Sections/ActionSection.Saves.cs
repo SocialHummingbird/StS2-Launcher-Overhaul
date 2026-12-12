@@ -123,6 +123,7 @@ internal sealed partial class ActionSection
     internal void SetSaveSyncControlsDisabled(bool disabled)
     {
         _saveSyncNowButton.Disabled = disabled;
+        _homeSaveSync.Disabled = disabled;
         _savePullButton.Disabled = disabled;
         _savePushButton.Disabled = disabled;
     }
@@ -147,7 +148,7 @@ internal sealed partial class ActionSection
             presentation.HomeState,
             "Not synced yet"
         );
-        UpdateHomeStateLine();
+        UpdateDashboardDetails();
     }
 
     private static GridContainer BuildStateRows(float scale)

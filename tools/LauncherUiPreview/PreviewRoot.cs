@@ -120,12 +120,13 @@ public partial class PreviewRoot : Control
 
         if (ReadBool("interaction-test", false))
         {
+            LauncherUiInteractionTest.AssertDashboardGeometry(_previewRoot);
             LauncherUiInteractionTest.Run(_previewView, _previewRoot);
             await LauncherUiInteractionTest.AssertDownloadProgressMetricsFitAsync(_previewView, _previewRoot);
             await LauncherUiInteractionTest.AssertModsRefreshRejectsStaleCompletionAsync(_previewView, _previewRoot);
             await LauncherUiInteractionTest.AssertModsScrollAfterListGrowthAsync(_previewView, _previewRoot);
             await LauncherUiInteractionTest.AssertTabletModsScrollingAsync(this);
-            foreach (var fixture in new[] { "ready", "error", "signed-out", "guard", "download" })
+            foreach (var fixture in new[] { "ready", "saved-login", "modded", "error", "signed-out", "guard", "download" })
             {
                 ApplyFixture(_previewView, fixture);
                 _previewView.SetStatus("The selected version must be redownloaded before it can launch. " + new string('x', 180), LauncherStatusSeverity.Warning);
@@ -218,9 +219,11 @@ public partial class PreviewRoot : Control
 
     private static void ApplyFixture(LauncherView view, string fixture)
     {
-        switch (fixture.Trim().ToLowerInvariant())
+        fixture = fixture.Trim().ToLowerInvariant();
+        switch (fixture)
         {
             case "signed-out":
+                view.SetSteamState(LauncherModel.SessionState.Disconnected);
                 view.SetStatus("Sign in to continue.", LauncherStatusSeverity.Warning);
                 view.HideActions();
                 view.SetLoginFormVisible(visible: true, disabled: false);
@@ -248,14 +251,20 @@ public partial class PreviewRoot : Control
                 view.ShowRetry();
                 break;
             case "ready":
-                ApplyReadyFixture(view);
+            case "saved-login":
+            case "modded":
+                if (fixture == "saved-login")
+                    view.ShowSavedSteamLogin();
+                else
+                    view.SetSteamState(LauncherModel.SessionState.LoggedIn);
+                ApplyReadyFixture(view, modded: fixture == "modded");
                 break;
             default:
                 throw new ArgumentException($"Unknown preview fixture: {fixture}");
         }
     }
 
-    private static void ApplyReadyFixture(LauncherView view)
+    private static void ApplyReadyFixture(LauncherView view, bool modded)
     {
         view.SetActionPreferences(
             new LauncherPreferences.ActionPreferences(
@@ -289,33 +298,31 @@ public partial class PreviewRoot : Control
         );
         view.SetStatus("Ready to play.", LauncherStatusSeverity.Ready);
         view.ShowLaunchActions("Play", showUpdate: true);
-        view.SetModsPresentation(ReadyVanillaModsPresentation());
+        view.SetModsPresentation(ReadyModsPresentation(modded));
     }
 
-    private static LauncherModsPresentation ReadyVanillaModsPresentation()
-        => new(
-            LauncherModPlayMode.Vanilla,
-            selectionFingerprint: "preview-vanilla",
-            saveNamespaceLabel: "Vanilla saves",
-            mods: new[]
-            {
-                new LauncherModPresentationItem(
-                    "workshop:3747503308",
-                    "ImportVanillaSaves",
-                    "Import Vanilla Saves",
-                    "Workshop",
-                    Installed: true,
-                    Enabled: false,
-                    CanChange: true,
-                    LastLaunchState: LauncherModLastLaunchState.NotTestedYet,
-                    IsLastLaunchStale: false,
-                    Detail: "No matching result from the last launch."
-                ),
-            },
-            installedCount: 1,
-            enabledCount: 0,
+    private static LauncherModsPresentation ReadyModsPresentation(bool modded)
+    {
+        var importer = WorkshopMod("3747503308", "ImportVanillaSaves", "Import Vanilla Saves", false);
+        LauncherModPresentationItem[] mods = modded
+            ? [WorkshopMod("base", "BaseLib", "BaseLib", true), WorkshopMod("restart", "QuickRestart", "Quick Restart 2", true),
+               importer, WorkshopMod("aram", "ARAM", "ARAM: Mayhem", false)]
+            : [importer];
+        return new LauncherModsPresentation(
+            modded ? LauncherModPlayMode.Modded : LauncherModPlayMode.Vanilla,
+            selectionFingerprint: modded ? "preview-modded" : "preview-vanilla",
+            saveNamespaceLabel: modded ? "Modded saves" : "Vanilla saves",
+            mods: mods,
+            installedCount: mods.Length,
+            enabledCount: mods.Count(mod => mod.Enabled),
             hasStaleLastLaunchResult: false
         );
+
+        static LauncherModPresentationItem WorkshopMod(string key, string id, string title, bool enabled)
+            => new($"workshop:{key}", id, title, "Workshop", Installed: true, Enabled: enabled, CanChange: true,
+                LastLaunchState: LauncherModLastLaunchState.NotTestedYet, IsLastLaunchStale: false,
+                Detail: "No matching result from the last launch.");
+    }
 
     private async Task NextFrames(int count)
     {

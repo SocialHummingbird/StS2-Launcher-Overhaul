@@ -7,6 +7,7 @@ internal sealed partial class LauncherSessionCoordinator
     // Updates visible sections and status text based on session state transitions.
     internal void UpdateUI(SessionState state)
     {
+        _view.SetSteamState(state);
         if (_model.SelectedVersionOperationIsRunning
             || _model.ShouldSuppressSessionUpdate(state, _isUpdateCheckRunning()))
             return;

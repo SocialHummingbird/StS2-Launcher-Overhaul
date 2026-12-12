@@ -32,9 +32,7 @@ internal sealed partial class ActionSection : VBoxContainer
     internal event Action HomeHelpPressed;
     private readonly Button _launchButton;
     private readonly Button _safeLaunchButton;
-    private readonly VBoxContainer _homeJourney;
-    private readonly Label _homeStateLine;
-    private readonly Button _homeHelpButton;
+    private Button _homeHelpButton;
     private readonly VBoxContainer _rendererGroup;
     private readonly Button _rendererAutoButton;
     private readonly Button _rendererVulkanButton;
@@ -97,11 +95,15 @@ internal sealed partial class ActionSection : VBoxContainer
             _versionMaintenanceGroup.Visible = _redownloadButton.Visible;
     }
 
-    internal void SetUpdateButtonText(string text) => SetCompactActionButtonText(_updateButton, text);
+    internal void SetUpdateButtonText(string text)
+    {
+        SetCompactActionButtonText(_updateButton, text);
+        _homeCheck.AccessibilityName = _homeCheck.Text = text;
+    }
     internal void SetVersionPrimaryAction(LauncherVersionPrimaryAction action)
     {
         _versionPrimaryAction = action;
-        SetCompactActionButtonText(_updateButton, action == LauncherVersionPrimaryAction.UpdateSelectedVersion ? "Update selected Steam branch" : "Check for updates");
+        SetUpdateButtonText(action == LauncherVersionPrimaryAction.UpdateSelectedVersion ? "Update selected Steam branch" : "Check for updates");
         _updateButton.AccessibilityName = action == LauncherVersionPrimaryAction.UpdateSelectedVersion ? "Update selected Steam branch" : "Check for updates";
     }
 
@@ -120,7 +122,11 @@ internal sealed partial class ActionSection : VBoxContainer
             CheckForUpdatesPressed?.Invoke();
     }
 
-    internal void SetUpdateButtonDisabled(bool disabled) => _updateButton.Disabled = disabled;
+    internal void SetUpdateButtonDisabled(bool disabled)
+    {
+        _updateButton.Disabled = disabled;
+        _homeCheck.Disabled = disabled;
+    }
     internal void SetRefreshVersionsButtonDisabled(bool disabled) => _refreshVersionsButton.Disabled = disabled;
     internal void SetWorkshopButtonsDisabled(bool disabled)
     {
@@ -166,11 +172,15 @@ internal sealed partial class ActionSection : VBoxContainer
     {
         _playVanillaButton.Disabled = ContextControlsDisabled;
         _playModdedButton.Disabled = ContextControlsDisabled;
+        _homeVanilla.Disabled = _homeModded.Disabled = ContextControlsDisabled;
         _workshopSyncButton.Disabled = _workshopButtonsDisabled || ContextControlsDisabled;
         _workshopClearButton.Disabled = _workshopButtonsDisabled || ContextControlsDisabled;
+        _homeWorkshopSync.Disabled = _workshopSyncButton.Disabled;
         for (var i = 0; i < _modRows.Count; i++)
         {
             _modRows[i].EnabledToggle.Disabled = ContextControlsDisabled || !_modRows[i].CanChange;
+            if (i < _homeMods.Count)
+                _homeMods[i].Disabled = _modRows[i].EnabledToggle.Disabled;
         }
     }
 
@@ -235,10 +245,6 @@ internal sealed partial class ActionSection : VBoxContainer
         _rendererVulkanButton = rendererControls.VulkanButton;
         _rendererOpenGlButton = rendererControls.OpenGlButton;
         ApplyRendererMode(_rendererMode, notify: false);
-        var homeJourney = BuildHomeJourney(scale, compact);
-        _homeJourney = homeJourney.Group;
-        _homeStateLine = homeJourney.StateLine;
-        _homeHelpButton = homeJourney.HelpButton;
         var branchControls = BuildBranchControls(scale, compact);
         _versionSelectionGroup = branchControls.Group;
         _branchDropdown = branchControls.Dropdown;
@@ -267,8 +273,8 @@ internal sealed partial class ActionSection : VBoxContainer
         _diagnosticsButton = supportControls.DiagnosticsButton;
         _showLastErrorButton = supportControls.ShowLastErrorButton;
         _copyRawLogButton = supportControls.CopyRawLogButton;
-        SetGameBranch(_gameBranch);
         BuildDestinationLayout();
+        SetGameBranch(_gameBranch);
         supportToolsParent.QueueFree();
     }
 
