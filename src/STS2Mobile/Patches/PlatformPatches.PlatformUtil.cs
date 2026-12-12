@@ -16,7 +16,7 @@ internal static partial class PlatformPatches
         }
         catch (Exception ex)
         {
-            PatchHelper.Log($"PlatformUtil patch failed: {ex.Message}");
+            PatchHelper.ReportPatchFailure($"PlatformUtil patch failed: {ex.Message}");
             throw;
         }
     }

@@ -8,13 +8,15 @@ namespace STS2Mobile;
 
 internal static partial class StartupPatchOrchestrator
 {
-    internal static StartupPatchResult Apply(Harmony harmony)
+    internal static StartupPatchResult Apply(Harmony harmony) => Apply(harmony, Groups);
+
+    internal static StartupPatchResult Apply(Harmony harmony, IReadOnlyList<PatchGroup> groups)
     {
         var stopwatch = Stopwatch.StartNew();
-        var results = new List<PatchGroupResult>(Groups.Length);
+        var results = new List<PatchGroupResult>(groups.Count);
         var criticalFailed = false;
 
-        foreach (var group in Groups)
+        foreach (var group in groups)
         {
             BootstrapTrace.Log($"Starting patch group: {group.Name}");
             var groupResult = ApplyGroup(group, harmony);

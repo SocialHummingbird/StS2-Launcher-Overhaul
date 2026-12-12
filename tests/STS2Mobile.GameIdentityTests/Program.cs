@@ -190,6 +190,8 @@ internal static partial class Program
             ("restored save boundary respects Safe Start and drains before reading", RestoredSaveBoundaryReadsOnce),
             ("warmup markers follow renderer and mounted identity", WarmupMarkersMatchMountedGameAndRenderer),
             ("warmup batches retain eight checkpoints across 128 batches", WarmupBatchCheckpoints),
+            ("patch failures use explicit evidence and stop critical groups", StartupPatchFailureUsesExplicitResults),
+            ("deferred preload experiment is absent from ordinary builds", DeferredExperimentAbsentByDefault),
             ("restart request validates durable identity and age", RestartRequestValidation),
             ("launch operation owns startup and ignores late success", LaunchOperationLateSuccess),
             ("launch operation observes late faults", LaunchOperationLateFault),

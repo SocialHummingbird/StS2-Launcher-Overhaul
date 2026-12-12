@@ -33,7 +33,7 @@ internal static partial class SettingsPatches
         }
         catch (Exception ex)
         {
-            PatchHelper.Log($"LocString.GetFormattedText patch failed: {ex.Message}");
+            PatchHelper.ReportPatchFailure($"LocString.GetFormattedText patch failed: {ex.Message}");
         }
     }
 

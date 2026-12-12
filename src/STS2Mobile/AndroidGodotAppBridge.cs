@@ -114,6 +114,7 @@ internal static class AndroidGodotAppBridge
     internal static void CheckLauncherAppUpdates(bool manual)
         => CallVoid("checkLauncherAppUpdates", manual);
 
+#if STS2_VALIDATE_DEFERRED_PRELOAD
     internal static bool IsDeferredPreloadExperimentEnabled()
         => AndroidBridgeDispatcher.Run(
             () => (bool)(GetInstanceOnCurrentThread()?.Call(
@@ -121,6 +122,7 @@ internal static class AndroidGodotAppBridge
             ) ?? false)
         );
 
+#endif
     internal static string GetDeviceDiagnostics()
         => AndroidBridgeDispatcher.Run(
             () => (string)(GetInstanceOnCurrentThread()?.Call("getDeviceDiagnostics") ?? "")

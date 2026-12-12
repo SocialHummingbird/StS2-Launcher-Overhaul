@@ -144,7 +144,6 @@ public class GodotApp extends GodotActivity {
 	private boolean steamLoginCredentialWideLayout;
 	private boolean steamLoginCredentialShortHeightLayout;
 	private boolean fmodAndroidInitialized;
-	private boolean deferredPreloadExperimentEnabled;
 	private volatile String handoffActivityLifecycle = "initializing";
 	private static final String STEAM_CREDENTIAL_WEB_DOMAIN_STORE = "store.steampowered.com";
 	private static final long STEAM_LOGIN_CREDENTIAL_RESULT_TTL_MS = 60L * 1000L;
@@ -154,8 +153,6 @@ public class GodotApp extends GodotActivity {
 	public void onCreate(Bundle savedInstanceState) {
 		instance = this;
 		preparedGameFiles = LauncherActivity.takePreparedGameFiles();
-		deferredPreloadExperimentEnabled = readDeferredPreloadExperimentSetting();
-		Log.i(TAG, "Deferred preload experiment arm: " + (deferredPreloadExperimentEnabled ? "suppress-first" : "normal"));
 		installAndroidExceptionHandler();
 		captureHistoricalProcessExitInfo();
 		recordStartupPhase("native godot activity onCreate", "GodotApp.onCreate entered");
@@ -1265,10 +1262,6 @@ public class GodotApp extends GodotActivity {
 	}
 
 	public boolean isDeferredPreloadExperimentEnabled() {
-		return deferredPreloadExperimentEnabled;
-	}
-
-	private boolean readDeferredPreloadExperimentSetting() {
 		try {
 			return android.provider.Settings.Global.getInt(
 				getContentResolver(),

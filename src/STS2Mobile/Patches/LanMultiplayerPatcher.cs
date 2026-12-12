@@ -92,7 +92,7 @@ internal static partial class LanMultiplayerPatcher
         }
         catch (Exception ex)
         {
-            PatchHelper.Log($"LAN patch failed: {ex}");
+            PatchHelper.ReportPatchFailure($"LAN patch failed: {ex}");
         }
     }
 

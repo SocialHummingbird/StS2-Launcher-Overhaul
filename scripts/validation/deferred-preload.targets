@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'STS2Mobile'">
+    <DefineConstants>$(DefineConstants);STS2_VALIDATE_DEFERRED_PRELOAD</DefineConstants>
+  </PropertyGroup>
+</Project>

@@ -1,3 +1,4 @@
+#if STS2_VALIDATE_DEFERRED_PRELOAD
 using System;
 using System.Reflection;
 using System.Threading;
@@ -9,7 +10,7 @@ using MegaCrit.Sts2.Core.Helpers;
 namespace STS2Mobile.Patches;
 
 // Stage 3 diagnostic only. Both experiment arms use the same APK. Android
-// snapshots the ADB-controlled setting in Activity.onCreate, so the selected
+// reads the ADB-controlled setting when the patch is applied, so the selected
 // arm cannot change during a process. With no setting, behavior is unchanged.
 internal static class DeferredPreloadExperimentPatches
 {
@@ -119,7 +120,7 @@ internal static class DeferredPreloadExperimentPatches
         );
         if (target == null || target.ReturnType != expectedReturnType)
         {
-            PatchHelper.Log(
+            PatchHelper.ReportPatchFailure(
                 $"FAILED {declaringType.FullName}.{methodName}: exact zero-parameter "
                 + $"{expectedReturnType.Name} signature not found"
             );
@@ -143,3 +144,4 @@ internal static class DeferredPreloadExperimentPatches
         return true;
     }
 }
+#endif

@@ -7,9 +7,9 @@ namespace STS2Mobile;
 
 internal static partial class StartupPatchOrchestrator
 {
-    private readonly record struct PatchStep(string Name, Action<Harmony> Apply);
+    internal readonly record struct PatchStep(string Name, Action<Harmony> Apply);
 
-    private readonly record struct PatchGroup(
+    internal readonly record struct PatchGroup(
         string Name,
         bool Critical,
         IReadOnlyList<PatchStep> Steps

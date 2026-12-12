@@ -72,6 +72,13 @@ internal static class PatchHelper
         type.GetMethod(name, AllFlags);
 
     internal static event Action<string> LogEmitted;
+    [field: ThreadStatic] internal static event Action<string> PatchFailed;
+
+    internal static void ReportPatchFailure(string detail)
+    {
+        PatchFailed?.Invoke(detail);
+        Log(detail);
+    }
 
     internal static void Log(string msg)
     {
@@ -107,7 +114,7 @@ internal static class PatchHelper
         }
         catch (Exception ex)
         {
-            Log($"FAILED {label}: {ex.Message}");
+            ReportPatchFailure($"FAILED {label}: {ex.Message}");
         }
     }
 
@@ -122,7 +129,7 @@ internal static class PatchHelper
         if (method != null)
             return true;
 
-        Log($"FAILED {targetType.Name}.{methodName}: method not found");
+        ReportPatchFailure($"FAILED {targetType.Name}.{methodName}: method not found");
         return false;
     }
 
@@ -150,7 +157,7 @@ internal static class PatchHelper
         var prop = targetType.GetProperty(propertyName, flags);
         if (prop == null)
         {
-            Log($"FAILED {targetType.Name}.{propertyName} getter: property not found");
+            ReportPatchFailure($"FAILED {targetType.Name}.{propertyName} getter: property not found");
             return false;
         }
 
@@ -158,7 +165,7 @@ internal static class PatchHelper
         if (getter != null)
             return true;
 
-        Log($"FAILED {targetType.Name}.{propertyName} getter: no getter");
+        ReportPatchFailure($"FAILED {targetType.Name}.{propertyName} getter: no getter");
         return false;
     }
 

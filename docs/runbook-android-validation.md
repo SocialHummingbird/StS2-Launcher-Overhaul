@@ -45,9 +45,11 @@ Use only
 `artifacts/android/StS2Launcher-v0.2.427-deferred-preload-experiment-arm64-v8a.apk`
 (version code `427000`, SHA-256
 `78889980818C16E311B42BCAA87E28EDF00377C2C7C61CD9328F209E04DABAFF`).
-The APK is normal by default. It samples the Android global setting
-`sts2_deferred_preload_experiment` once in `GodotApp.onCreate`; changing the
-setting cannot alter a running process.
+Normal builds exclude the experiment hooks. For this comparison, add
+`-ManagedPublishTargets scripts/validation/deferred-preload.targets` to the local
+Android build command. Install that validation APK for both arms. It reads
+`sts2_deferred_preload_experiment` once during patch installation. Restart the
+process after each change of arm.
 
 Before the comparison, select **Modded** and enable only **Import Vanilla
 Saves**. Do not enable BaseLib: the importer declares no BaseLib dependency.

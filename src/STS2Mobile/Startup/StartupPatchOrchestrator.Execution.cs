@@ -35,13 +35,7 @@ internal static partial class StartupPatchOrchestrator
     {
         var patchStopwatch = Stopwatch.StartNew();
         var helperFailures = new List<string>();
-        void CaptureHelperFailure(string message)
-        {
-            if (IsHelperPatchFailure(message))
-                helperFailures.Add(message);
-        }
-
-        PatchHelper.LogEmitted += CaptureHelperFailure;
+        PatchHelper.PatchFailed += helperFailures.Add;
         try
         {
             BootstrapTrace.Log($"Starting patch step: {group.Name}/{step.Name}");
@@ -66,14 +60,10 @@ internal static partial class StartupPatchOrchestrator
         }
         finally
         {
-            PatchHelper.LogEmitted -= CaptureHelperFailure;
+            PatchHelper.PatchFailed -= helperFailures.Add;
             patchStopwatch.Stop();
         }
     }
-
-    private static bool IsHelperPatchFailure(string message)
-        => message.StartsWith("FAILED ", StringComparison.Ordinal)
-            || message.Contains(" patch failed:", StringComparison.OrdinalIgnoreCase);
 
     private static string FormatHelperFailures(IReadOnlyList<string> failures)
     {

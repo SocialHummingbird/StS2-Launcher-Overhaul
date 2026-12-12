@@ -69,7 +69,7 @@ internal static class AndroidAtlasCompatibilityPatches
             );
             if (target == null)
             {
-                PatchHelper.Log($"FAILED {label}: method not found");
+                PatchHelper.ReportPatchFailure($"FAILED {label}: method not found");
                 return;
             }
 
@@ -86,7 +86,7 @@ internal static class AndroidAtlasCompatibilityPatches
         }
         catch (Exception ex)
         {
-            PatchHelper.Log($"FAILED {label}: {ex.Message}");
+            PatchHelper.ReportPatchFailure($"FAILED {label}: {ex.Message}");
         }
     }
 
