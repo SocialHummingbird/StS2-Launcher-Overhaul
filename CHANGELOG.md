@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-13 - v0.2.449 Resumable Steam Cloud sync and faster shader warmup
+
+- Download up to three Steam Cloud files at once and reuse verified downloads when retrying an interrupted sync.
+- Show sync progress, file counts and a reminder to keep the launcher open. Wait for a successful sync before starting a queued game.
+- Skip unrelated shader resources and stop scanning once Android has enough materials for warmup. See the [release notes](docs/release-notes/v0.2.449.md).
+
 ## 2026-12-13 - v0.2.448 Steam Cloud sync for large save histories
 
 - Raise the local and Steam Cloud sync limit from 1,000 to 10,000 files so players with long run histories can sync their saves.

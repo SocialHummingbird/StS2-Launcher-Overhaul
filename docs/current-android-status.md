@@ -2,7 +2,21 @@
 
 Updated December 13, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.448
+## Current release v0.2.449
+
+[Release notes](release-notes/v0.2.449.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.449/StS2Launcher-v0.2.449-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.449/StS2Launcher-v0.2.449-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Interrupted sync on Samsung SM-F711B | With a controlled HTTP service, a failed transfer left 20 files staged and no saves replaced. After restart, the launcher reused 18 verified files and downloaded 36, including a corrupted file and a changed file. All 54 matched the expected contents. |
+| Progress and launch | The Home and Saves screens showed sync progress. A queued launch ran once after the successful retry. |
+| Android shader warmup | Four forced passes on the Samsung reached 128 materials in 24–34 seconds. The last pass skipped 2,166 loose resources, completed all 443 requested loads and left a reusable warmup marker. Scene loads remain sequential. |
+| Regression checks | All 293 managed tests, 64 Android JVM tests, 16 local scenarios and the launcher UI interaction test passed. Android lint found no issues. Gradle still reports deprecations and an experimental setting. |
+| Release packaging | Build `449001` passed APK contents, Android crypto and update compatibility checks against build `448001`. The packaged managed assembly matched the one used for the managed tests. |
+
+The phone checks used a validation build and a simulated Cloud service. The timings cover warmup alone. Live Steam Cloud sync and the result on the S25 Ultra in [#53](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/issues/53) still need confirmation.
+
+## Previous release v0.2.448
 
 [Release notes](release-notes/v0.2.448.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.448/StS2Launcher-v0.2.448-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.448/StS2Launcher-v0.2.448-arm64-v8a.apk.sha256).
 
