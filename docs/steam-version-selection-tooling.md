@@ -27,7 +27,7 @@ The policy tests use one in-memory `FakeSaveRemote`. It does not prove Steam Clo
 
 ```powershell
 dotnet run --project tests\STS2Mobile.GameIdentityTests\STS2Mobile.GameIdentityTests.csproj -c Release
-gradle -p android testMonoReleaseUnitTest --rerun-tasks
+.\android\gradlew.bat -p android testMonoReleaseUnitTest lintMonoRelease --warning-mode fail
 ```
 
 The managed suite checks game-file identity, PCK cache reuse, replacing a branch with a newer build, interruption recovery, stale results, runtime-pack validation and rollback, selected-branch cleanup, and isolation of saves, credentials, and other branches. It also checks that handoff events belong to the current launch attempt. Android unit tests cover the native runtime-pack and handoff contracts. These checks do not replace physical-device validation.

@@ -33,6 +33,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
 
+import androidx.core.content.pm.PackageInfoCompat;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.splashscreen.SplashScreenViewProvider;
 
@@ -826,12 +827,7 @@ public class NativeFallbackActivity extends Activity {
 	private String describeAppVersion() {
 		try {
 			PackageInfo packageInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
-			long versionCode;
-			if (Build.VERSION.SDK_INT >= 28) {
-				versionCode = packageInfo.getLongVersionCode();
-			} else {
-				versionCode = packageInfo.versionCode;
-			}
+			long versionCode = PackageInfoCompat.getLongVersionCode(packageInfo);
 			return packageInfo.versionName + " (" + versionCode + ")";
 		} catch (PackageManager.NameNotFoundException e) {
 			Log.w(TAG, "Could not read package version", e);

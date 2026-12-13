@@ -1,5 +1,6 @@
 # Windows
 *.bat
+!android/gradlew.bat
 
 # Build outputs
 android/build/
