@@ -1,8 +1,22 @@
 # Android testing status
 
-Updated December 12, 2026. This page separates local validation from physical-device and live-service results.
+Updated December 13, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.447
+## Current release v0.2.448
+
+[Release notes](release-notes/v0.2.448.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.448/StS2Launcher-v0.2.448-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.448/StS2Launcher-v0.2.448-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Large save histories | With a simulated Steam service, the launcher downloaded and verified 1,001 synthetic run files on disk. A second sync made no additional downloads. |
+| File limits | Matching histories with 10,000 files needed no changes. Different histories still prompted for a choice. A 10,001st managed file on either side stopped sync before any save was replaced. |
+| Diagnostics | The tests distinguished a file limit failure from invalid download metadata without logging private paths or URLs in the failure line. |
+| Regression checks | All 289 managed tests, 64 Android JVM tests and 16 local save scenarios passed. Android lint reported no issues. Gradle still emits deprecation and experimental setting notices. |
+| Release packaging | Build `448001` passed APK contents, Android crypto and update compatibility checks against build `447001`. Its managed assembly matched the tested assembly. |
+
+The large-history checks ran on desktop with small synthetic files. We have not measured memory use on a phone with a large save history, tested a live Steam Cloud transfer for this patch or confirmed the cause on the device in [#53](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/issues/53).
+
+## Previous release v0.2.447
 
 [Release notes](release-notes/v0.2.447.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.447/StS2Launcher-v0.2.447-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.447/StS2Launcher-v0.2.447-arm64-v8a.apk.sha256).
 
@@ -18,7 +32,7 @@ On Android 7.0 and 7.1, install this APK over the existing app. The older update
 
 These checks did not cover a full update installation on a device or a live Steam sign-in.
 
-## Previous release v0.2.446
+## Earlier release v0.2.446
 
 [Release notes](release-notes/v0.2.446.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.446/StS2Launcher-v0.2.446-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.446/StS2Launcher-v0.2.446-arm64-v8a.apk.sha256).
 

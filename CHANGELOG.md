@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-13 - v0.2.448 Steam Cloud sync for large save histories
+
+- Raise the local and Steam Cloud sync limit from 1,000 to 10,000 files so players with long run histories can sync their saves.
+- Distinguish file limit failures from a mismatched Steam app ID or a missing download host in support reports. See the [release notes](docs/release-notes/v0.2.448.md).
+
 ## 2026-12-12 - v0.2.447 Android 7 updater fix and launcher cleanup
 
 - Fix APK validation on Android 7.0 and 7.1. Users on those versions should install this release over the existing app to get the fix.

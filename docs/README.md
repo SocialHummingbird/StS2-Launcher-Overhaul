@@ -12,6 +12,7 @@
 
 - [Latest release](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/latest)
 - [Current Android testing status](current-android-status.md)
+- [v0.2.448 release notes](release-notes/v0.2.448.md) cover Steam Cloud sync for large save histories.
 - [v0.2.447 release notes](release-notes/v0.2.447.md) explain the Android 7 updater fix and how to install it.
 - [v0.2.446 release notes](release-notes/v0.2.446.md) cover Android game loading, Safe Start and recovery.
 - [v0.2.445 release notes](release-notes/v0.2.445.md) explain how to find Workshop mods from the launcher.
