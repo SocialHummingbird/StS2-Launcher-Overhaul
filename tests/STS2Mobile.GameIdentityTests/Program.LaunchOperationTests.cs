@@ -6,14 +6,28 @@ namespace STS2Mobile.GameIdentityTests;
 
 internal static partial class Program
 {
-    private static void LaunchSaveCleanupTimeout()
+    private static void LaunchDuringSaveSync()
     {
-        var source = new TaskCompletionSource<bool>();
-        True(!LauncherSaveCleanup.WaitAsync(source.Task, TimeSpan.FromMilliseconds(10)).GetAwaiter().GetResult(),
-            "A stuck save writer must block launch and return control to the launcher.");
-        source.SetResult(true);
-        True(LauncherSaveCleanup.WaitAsync(source.Task, TimeSpan.FromSeconds(1)).GetAwaiter().GetResult(),
-            "A later explicit retry can proceed after cleanup really finishes.");
+        foreach (var success in new[] { false, true })
+        {
+            var launchCount = 0;
+            var pending = new System.Collections.Generic.Queue<Action>();
+            var displayed = 0;
+            var op = new LauncherSaveSyncOperation(pending.Enqueue, progress => displayed = progress.Completed);
+            op.Report(new("Downloading saves", 1, 10));
+            op.Report(new("Downloading saves", 2, 10));
+            Equal(1, pending.Count, "Batch progress updates until the next UI frame.");
+            pending.Dequeue()();
+            Equal(2, displayed, "Show the most recent verified file count.");
+            op.LaunchWhenReady(() => launchCount++);
+            op.LaunchWhenReady(() => launchCount++);
+            True(!op.Token.IsCancellationRequested && launchCount == 0, "Play should wait without interrupting sync.");
+            op.Report(new("Downloading saves", 3, 10));
+            op.Finish(success);
+            pending.Dequeue()();
+            Equal(2, displayed, "Late progress cannot replace the final status.");
+            Equal(success ? 1 : 0, launchCount, "Only launch once, after a successful sync.");
+        }
     }
 
     private static void LaunchOperationTimeout()

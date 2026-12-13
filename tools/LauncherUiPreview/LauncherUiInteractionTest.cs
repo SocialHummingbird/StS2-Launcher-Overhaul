@@ -1118,7 +1118,19 @@ internal static class LauncherUiInteractionTest
 
     private static void AssertSavesJourney(LauncherView view, Node root)
     {
+        view.SetSaveSyncPresentation(LauncherSaveSyncPresentation.Syncing());
         view.SelectDestination(LauncherDestination.Saves);
+        Expect(FindUniqueVisibleNamed<ProgressBar>(root, "SaveSyncProgress").Indeterminate,
+            "Checking Steam needs a visible progress bar without a made-up file count.");
+        view.SetSaveSyncPresentation(LauncherSaveSyncPresentation.Syncing(new("Downloading saves", 27, 95, 18)));
+        foreach (var destination in new[] { LauncherDestination.Home, LauncherDestination.Saves })
+        {
+            view.SelectDestination(destination);
+            var bar = FindUniqueVisibleNamed<ProgressBar>(root, "SaveSyncProgress");
+            Expect(!bar.Indeterminate && bar.Value == 27 && bar.MaxValue == 95, "Show completed files on Home and Saves.");
+        }
+        Expect(FindUniqueVisibleNamed<Label>(root, "SaveSyncHeadline").Text.Contains("18 resumed"),
+            "Resume progress should explain skipped downloads.");
         AssertSaveState(
             view,
             root,
@@ -1186,6 +1198,7 @@ internal static class LauncherUiInteractionTest
             "SaveNamespaceExplanation",
             "Vanilla and modded saves are separate. Both sync automatically."
         );
+        Expect(VisibleNamedCount<ProgressBar>(root, "SaveSyncProgress") == 0, "Hide transfer progress after sync.");
         var headline = FindUniqueVisibleNamed<Label>(root, "SaveSyncHeadline");
         Expect(headline.Text == expectedSummary, $"Expected save summary '{expectedSummary}'; found '{headline.Text}'.");
         Expect(

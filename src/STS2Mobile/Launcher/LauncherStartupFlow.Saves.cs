@@ -20,10 +20,17 @@ internal static partial class LauncherStartupFlow
         if (!SaveSyncService.TryGetActive(out var service))
             service = null;
         var loaded = false;
+        var syncing = true;
+        IProgress<SaveSyncProgress> progress = new Progress<SaveSyncProgress>(update =>
+        {
+            if (syncing) startup.ShowSaveProgress(update);
+        });
         await RunPreloadSaveBoundaryAsync(
-            () => SynchronizeSavesBeforeLoadAsync(service, startup.Safe),
+            () => SynchronizeSavesBeforeLoadAsync(service, startup.Safe, progress.Report),
             () =>
             {
+                syncing = false;
+                startup.ShowSaveProgress(null);
                 startup.SetSettingsAndSavesPhase();
                 PatchHelper.Log(
                     "[Save] First settings/profile read starting after pre-load synchronization"
@@ -58,7 +65,8 @@ internal static partial class LauncherStartupFlow
 
     internal static async Task SynchronizeSavesBeforeLoadAsync(
         SaveSyncService service,
-        bool skipSync
+        bool skipSync,
+        Action<SaveSyncProgress> progress = null
     )
     {
         if (skipSync)
@@ -89,7 +97,8 @@ internal static partial class LauncherStartupFlow
                 SaveSyncService.SyncRequest.Reconcile,
                 overwriteConfirmed: false,
                 localWritesAreStopped: true,
-                cancellationToken: timeout.Token
+                cancellationToken: timeout.Token,
+                progress: progress
             );
             if (result.Success && result.Outcome == SaveSyncService.SyncOutcome.Pull)
             {

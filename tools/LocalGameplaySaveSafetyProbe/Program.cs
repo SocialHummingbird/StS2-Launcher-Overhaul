@@ -647,7 +647,9 @@ internal static class Program
             );
             remote.SetFile("a.save", Bytes("steam-a"));
             remote.SetFile("b.save", Bytes("steam-b"));
-            remote.InterruptNextDownload("b.save");
+            remote.SetFile("c.save", Bytes("steam-c"));
+            remote.SetFile("d.save", Bytes("steam-d"));
+            remote.InterruptNextDownload("d.save");
             var savesBefore = SnapshotLocalFiles(root);
             var statePath = FindSyncStatePath(root);
             var stateBefore = File.ReadAllBytes(statePath);
@@ -668,14 +670,25 @@ internal static class Program
                 File.ReadAllBytes(statePath).SequenceEqual(stateBefore),
                 "An interrupted Pull changed sync-state.json."
             );
-            Expect(
-                !Directory.EnumerateDirectories(
-                    root,
-                    "pull-staging",
-                    SearchOption.AllDirectories
-                ).Any(),
-                "An interrupted Pull left staging residue."
-            );
+            var staged = Directory.EnumerateDirectories(root, "pull-staging", SearchOption.AllDirectories).SingleOrDefault();
+            Expect(staged != null, "An interrupted pull discarded verified progress.");
+            Expect(File.ReadAllText(Path.Combine(staged!, "incoming", "a.save")) == "steam-a",
+                "Only a verified file should be available for resumption.");
+
+            File.WriteAllText(Path.Combine(staged!, "incoming", "b.save"), "damaged");
+            remote.SetFile("c.save", Bytes("newest!"));
+            remote.ResetTransferCounts();
+            var restarted = new SaveSyncService(new AndroidLocalSaveStore(root), remote);
+            var progress = new List<SaveSyncProgress>();
+            var retry = await restarted.SyncAsync(SaveSyncService.SyncRequest.Reconcile, false, true, default, progress.Add);
+            Expect(retry.Success && remote.DownloadCount == 3, "Retry must fetch the damaged, changed and unfinished saves.");
+            Expect(progress.Any(p => p.Total == 4 && p.Completed == 4 && p.Reused == 1),
+                "Progress must count the one verified, unchanged file as resumed.");
+            Expect(File.ReadAllText(Path.Combine(root, "a.save")) == "steam-a"
+                && File.ReadAllText(Path.Combine(root, "b.save")) == "steam-b"
+                && File.ReadAllText(Path.Combine(root, "c.save")) == "newest!"
+                && File.ReadAllText(Path.Combine(root, "d.save")) == "steam-d"
+                && !Directory.Exists(staged), "Apply all verified files and retire staging on success.");
         }
         finally
         {
@@ -1488,6 +1501,7 @@ internal static class Program
 
     private static Dictionary<string, byte[]> SnapshotLocalFiles(string root)
         => Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Where(path => !Path.GetRelativePath(root, path).StartsWith(".sts2-launcher" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             .Where(path =>
                 Path.GetFileName(path) is var fileName
                     && !string.Equals(
@@ -1697,7 +1711,16 @@ internal static class Program
             }
         }
 
-        public Task<byte[]> DownloadBytesAsync(
+        public async Task DownloadBatchAsync(
+            IReadOnlyList<SteamCloudTransport.RemoteFile> files,
+            Func<SteamCloudTransport.RemoteFile, byte[], CancellationToken, Task> receive,
+            CancellationToken cancellationToken)
+        {
+            foreach (var file in files)
+                await receive(file, Download(file, cancellationToken), cancellationToken);
+        }
+
+        private byte[] Download(
             SteamCloudTransport.RemoteFile file,
             CancellationToken cancellationToken
         )
@@ -1712,16 +1735,19 @@ internal static class Program
                     _interruptedDownload = null;
                     throw failure.Error;
                 }
-                return Task.FromResult(_files[path].ToArray());
+                return _files[path].ToArray();
             }
         }
 
-        public async Task<int> UploadBatchAsync(IReadOnlyList<SteamCloudTransport.UploadFile> files, CancellationToken cancellationToken)
+        public async Task<int> UploadBatchAsync(IReadOnlyList<SteamCloudTransport.UploadFile> files, CancellationToken cancellationToken, Action? verified = null)
         {
             LastBatchCount = files.Count;
             var changed = 0;
             foreach (var file in files)
+            {
                 if (await UploadFixtureFileAsync(file, cancellationToken)) changed++;
+                verified?.Invoke();
+            }
             return changed;
         }
 

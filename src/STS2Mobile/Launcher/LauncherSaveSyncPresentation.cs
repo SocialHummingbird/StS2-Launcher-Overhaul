@@ -82,14 +82,14 @@ internal readonly record struct LauncherSaveSyncPresentation(
             "Not checked yet"
         );
 
-    internal static LauncherSaveSyncPresentation Syncing()
-        => new(
-            LauncherSaveSyncState.Syncing,
-            "Syncing…",
-            "Syncing",
-            "Checking",
-            "Checking"
-        );
+    internal SaveSyncProgress Progress { get; init; }
+
+    internal static LauncherSaveSyncPresentation Syncing(SaveSyncProgress progress = null)
+    {
+        progress ??= new("Checking Steam Cloud");
+        return new(LauncherSaveSyncState.Syncing, progress.Detail, progress.Detail,
+            "Checking", "Checking") { Progress = progress };
+    }
 
     internal static LauncherSaveSyncPresentation Conflict(
         SaveSyncService.StatusSnapshot status

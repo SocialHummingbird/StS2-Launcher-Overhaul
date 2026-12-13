@@ -68,6 +68,7 @@ internal static partial class LauncherStartupStatus
         content.AddChild(CreateAndroidTitleLabel(scale));
         var message = CreateAndroidMessageLabel(scale);
         content.AddChild(message);
+        content.AddChild(new SaveSyncProgressView(scale));
 
         parent.AddChild(shell);
         return message;

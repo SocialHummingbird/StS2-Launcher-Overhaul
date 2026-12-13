@@ -34,6 +34,13 @@ internal static partial class LauncherStartupFlow
         private LauncherStartupOperation Operation => LauncherHandoffStateOwner.Shared.GetOperation(AttemptId)
             ?? throw new System.OperationCanceledException("The launch attempt has been replaced.");
 
+        internal void ShowSaveProgress(Steam.SaveSyncProgress progress)
+        {
+            if (!GodotObject.IsInstanceValid(Status) || !Status.IsInsideTree()) return;
+            if (progress != null) Status.Text = progress.Detail;
+            Status.GetParent()?.GetNodeOrNull<Components.SaveSyncProgressView>("SteamSync")?.UpdateProgress(progress);
+        }
+
         internal void SetSettingsAndSavesPhase()
             => SetPhase(
                 PhaseSettingsAndSaves,

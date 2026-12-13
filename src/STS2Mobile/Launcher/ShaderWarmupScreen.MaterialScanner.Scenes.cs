@@ -14,56 +14,44 @@ internal sealed partial class ShaderWarmupScreen
             CollectScenePaths(SceneRoot, scenePaths, deadline, diagnostics);
             diagnostics.SceneCount = scenePaths.Count;
             PatchHelper.Log(Message.FoundScenes(scenePaths.Count));
-            for (int i = 0; i < scenePaths.Count; i++)
+            // Scenes can share large texture and animation dependencies. Load one graph at a time.
+            foreach (var path in scenePaths)
             {
-                if (deadline.IsExpired)
+                if (deadline.IsExpired || materials.HasBoundedTarget) break;
+                if (HasNoMaterialProperties(path))
                 {
-                    PatchHelper.Log(Message.SceneScanStoppedByBudget(i, scenePaths.Count));
-                    diagnostics.ScannedSceneCount = i;
-                    diagnostics.SceneScanStoppedByBudget = true;
-                    diagnostics.MarkDeadlineReached();
-                    return;
+                    diagnostics.SkippedScenes++;
                 }
-
-                await ExtractSceneMaterialsAsync(scenePaths[i], materials, tree, deadline, diagnostics);
-                if (deadline.IsExpired)
+                else
                 {
-                    diagnostics.ScannedSceneCount = i;
-                    diagnostics.SceneScanStoppedByBudget = true;
-                    diagnostics.MarkDeadlineReached();
-                    return;
+                    var result = await LoadResourceAsync(tree, path, "PackedScene", deadline, diagnostics);
+                    if (result.Resource is PackedScene packed)
+                        await ExtractMaterialsAsync(packed, path, materials, tree, deadline, diagnostics);
+                    else if (result.Outcome != LauncherThreadedLoadOutcome.DeadlineExceeded)
+                        diagnostics.RecordSceneExtractionFailure(path, result.Failure ?? "Expected a PackedScene");
                 }
+                if (deadline.IsExpired) break;
+                progress.ReportSceneScanProgress(++diagnostics.ScannedSceneCount, scenePaths.Count);
+                if (diagnostics.ScannedSceneCount % 32 == 0 && !await LauncherAsyncYield.ProcessFrameAsync(tree, deadline))
+                    break;
+            }
 
-                diagnostics.ScannedSceneCount = i + 1;
-                await ReportSceneScanProgressIfNeededAsync(tree, progress, i, scenePaths.Count, deadline);
+            if (deadline.IsExpired)
+            {
+                PatchHelper.Log(Message.SceneScanStoppedByBudget(diagnostics.ScannedSceneCount, scenePaths.Count));
+                diagnostics.SceneScanStoppedByBudget = true;
+                diagnostics.MarkDeadlineReached();
             }
         }
 
-        private static async Task ExtractSceneMaterialsAsync(string scenePath, WarmupMaterialCollection materials, SceneTree tree, LauncherMonotonicDeadline deadline, ShaderWarmupMaterialScanDiagnostics diagnostics)
+        private static bool HasNoMaterialProperties(string path)
         {
-            diagnostics.RecordThreadedLoadRequested();
-            var result = await LauncherThreadedResourceLoader.LoadAsync(tree, scenePath, "PackedScene", deadline);
-            if (result.Outcome == LauncherThreadedLoadOutcome.DeadlineExceeded)
-            {
-                diagnostics.RecordThreadedLoadTimedOut();
-                diagnostics.MarkDeadlineReached();
-                return;
-            }
-
-            if (result.Outcome == LauncherThreadedLoadOutcome.Failed)
-            {
-                diagnostics.RecordSceneExtractionFailure(scenePath, result.Failure);
-                return;
-            }
-
-            diagnostics.RecordThreadedLoadCompleted();
-            if (result.Resource is not PackedScene packed)
-            {
-                diagnostics.RecordSceneExtractionFailure(scenePath, $"threaded load returned {result.Resource?.GetType().Name ?? "null"}");
-                return;
-            }
-
-            await ExtractMaterialsAsync(packed, scenePath, materials, tree, deadline, diagnostics);
+            if (FileAccess.FileExists(path + RemapExtension)) return false;
+            using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
+            if (file == null || file.GetLength() > 256 * 1024) return false;
+            var length = (int)file.GetLength();
+            var contents = file.GetBuffer(length);
+            return contents.Length == length && CanSkipScene(contents);
         }
 
         private static async Task ExtractMaterialsAsync(PackedScene packed, string scenePath, WarmupMaterialCollection materials, SceneTree tree, LauncherMonotonicDeadline deadline, ShaderWarmupMaterialScanDiagnostics diagnostics)
@@ -102,7 +90,7 @@ internal sealed partial class ShaderWarmupScreen
             {
                 var val = state.GetNodePropertyValue(nodeIndex, propertyIndex);
                 if (val.Obj is Resource resource)
-                    materials.TryAddResource($"{scenePath}#node{nodeIndex}#{propName}", resource);
+                    materials.AddResource($"{scenePath}#node{nodeIndex}#{propName}", resource);
             }
             catch (Exception ex)
             {
@@ -125,12 +113,5 @@ internal sealed partial class ShaderWarmupScreen
         }
 
         private static bool ShouldSkipScenePathForWarmup(string scenePath) => scenePath.Contains("/daily_run/", StringComparison.OrdinalIgnoreCase);
-        private static async Task ReportSceneScanProgressIfNeededAsync(SceneTree tree, ShaderWarmupProgress progress, int index, int total, LauncherMonotonicDeadline deadline)
-        {
-            if (index % 50 != 0)
-                return;
-            progress.ReportSceneScanProgress(index, total);
-            await LauncherAsyncYield.ProcessFrameAsync(tree, deadline);
-        }
     }
 }

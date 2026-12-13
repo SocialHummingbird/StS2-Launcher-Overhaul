@@ -7,6 +7,8 @@ namespace STS2Mobile.Steam;
 
 internal sealed partial class SteamConnection
 {
+    internal Action CloudReconnecting { get; init; }
+
     private const int CloudRpcTimeoutMs = 45_000;
 
     internal async Task<TResult> SendCloudAsync<TRequest, TResult>(
@@ -17,11 +19,13 @@ internal sealed partial class SteamConnection
         where TRequest : ProtoBuf.IExtensible, new()
         where TResult : ProtoBuf.IExtensible, new()
     {
-        EnsureConnected(cancellationToken);
         await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposing();
+            // Only one Cloud worker may own a reconnect while others wait for metadata.
+            if (State == ConnectionState.Backoff) CloudReconnecting?.Invoke();
+            EnsureConnected(cancellationToken);
             var job = _unifiedMessages.SendMessage<TRequest, TResult>(
                 $"Cloud.{method}#1",
                 request

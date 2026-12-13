@@ -10,9 +10,9 @@ namespace STS2Mobile.Steam;
 
 internal sealed partial class SteamCloudTransport
 {
-    private const int UploadWorkerCount = 3;
+    private const int TransferWorkerCount = 3;
 
-    public Task<int> UploadBatchAsync(IReadOnlyList<UploadFile> files, CancellationToken cancellationToken)
+    public Task<int> UploadBatchAsync(IReadOnlyList<UploadFile> files, CancellationToken cancellationToken, Action verified = null)
     {
         ArgumentNullException.ThrowIfNull(files);
         var canonical = new List<UploadFile>(files.Count);
@@ -27,28 +27,44 @@ internal sealed partial class SteamCloudTransport
         if (canonical.Count == 0) return Task.FromResult(0);
         // One externally exclusive operation owns all workers. Each active file gets
         // the existing timeout; queueing a large batch must not consume that budget.
-        return RunOperationAsync(token => UploadBatchCoreAsync(canonical, token), cancellationToken, applyOperationTimeout: false);
+        return RunOperationAsync(token => UploadBatchCoreAsync(canonical, token, verified), cancellationToken, applyOperationTimeout: false);
     }
 
-    private async Task<int> UploadBatchCoreAsync(IReadOnlyList<UploadFile> files, CancellationToken cancellationToken)
+    private async Task<int> UploadBatchCoreAsync(IReadOnlyList<UploadFile> files, CancellationToken cancellationToken, Action verified)
+    {
+        var uploaded = 0;
+        var metadataVerified = 0;
+        await TransferBatchAsync(files, async (file, deadline, fail, failureNotice) =>
+        {
+            var prepared = PreparedUpload.Create(file);
+            var outcome = await UploadFileAsync(prepared, deadline, fail, failureNotice).ConfigureAwait(false);
+            var usedMetadata = await VerifyUploadedFileAsync(prepared, deadline).ConfigureAwait(false);
+            deadline.ThrowIfCancellationRequested();
+            if (outcome == UploadOutcome.Uploaded) Interlocked.Increment(ref uploaded);
+            if (usedMetadata) Interlocked.Increment(ref metadataVerified);
+            verified?.Invoke();
+        }, cancellationToken).ConfigureAwait(false);
+        PatchHelper.Log($"[Cloud] Upload batch verified: uploaded={uploaded}, already-current={files.Count - uploaded}, metadata={metadataVerified}, read-back={files.Count - metadataVerified}");
+        return uploaded;
+    }
+
+    private async Task TransferBatchAsync<T>(
+        IReadOnlyList<T> files,
+        Func<T, CancellationToken, Action<Exception>, CancellationToken, Task> transfer,
+        CancellationToken cancellationToken
+    )
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var gate = new object();
         var next = 0;
-        var uploaded = 0;
-        var alreadyCurrent = 0;
-        var metadataVerified = 0;
-        var readBackVerified = 0;
         ExceptionDispatchInfo failure = null;
-        var workers = new Task[Math.Min(UploadWorkerCount, files.Count)];
+        var workers = new Task[Math.Min(TransferWorkerCount, files.Count)];
         for (var i = 0; i < workers.Length; i++)
             workers[i] = Task.Run(WorkerAsync);
         try { await Task.WhenAll(workers).ConfigureAwait(false); }
         catch { failure?.Throw(); throw; }
         failure?.Throw();
         cancellationToken.ThrowIfCancellationRequested();
-        PatchHelper.Log($"[Cloud] Upload batch verified: uploaded={uploaded}, already-current={alreadyCurrent}, metadata={metadataVerified}, read-back={readBackVerified}");
-        return uploaded;
 
         void Fail(Exception error)
         {
@@ -60,7 +76,7 @@ internal sealed partial class SteamCloudTransport
         {
             while (true)
             {
-                UploadFile file;
+                T file;
                 lock (gate)
                 {
                     if (stop.IsCancellationRequested || failure != null || next == files.Count) return;
@@ -74,15 +90,8 @@ internal sealed partial class SteamCloudTransport
                 try
                 {
                     deadline.Token.ThrowIfCancellationRequested();
-                    var prepared = PreparedUpload.Create(file);
-                    var outcome = await UploadFileAsync(prepared, deadline.Token, Fail, failureNotice.Token).ConfigureAwait(false);
-                    var usedMetadata = await VerifyUploadedFileAsync(prepared, deadline.Token).ConfigureAwait(false);
+                    await transfer(file, deadline.Token, Fail, failureNotice.Token).ConfigureAwait(false);
                     deadline.Token.ThrowIfCancellationRequested();
-                    lock (gate)
-                    {
-                        if (outcome == UploadOutcome.Uploaded) uploaded++; else alreadyCurrent++;
-                        if (usedMetadata) metadataVerified++; else readBackVerified++;
-                    }
                 }
                 catch (Exception error)
                 {

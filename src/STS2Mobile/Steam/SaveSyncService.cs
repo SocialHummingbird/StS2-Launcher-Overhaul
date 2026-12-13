@@ -16,7 +16,7 @@ namespace STS2Mobile.Steam;
 
 // The sole save synchronization policy and transfer boundary. Every future
 // automatic or manual caller invokes the same manifest-based SyncAsync method.
-internal sealed class SaveSyncService
+internal sealed partial class SaveSyncService
 {
     // Match Slay the Spire 2's Steam Cloud file quota, including run history.
     private const int MaxSaveFiles = 10_000;
@@ -145,8 +145,9 @@ internal sealed class SaveSyncService
             Remote = remote;
         }
 
-        internal ManifestEntry Entry { get; }
-        internal byte[] Bytes { get; set; }
+        internal ManifestEntry Entry { get; set; }
+        internal byte[] Bytes { get; }
+        internal bool Staged { get; set; }
         internal SteamCloudTransport.RemoteFile Remote { get; }
     }
 
@@ -590,7 +591,8 @@ internal sealed class SaveSyncService
         SyncRequest request,
         bool overwriteConfirmed,
         bool localWritesAreStopped,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        Action<SaveSyncProgress> progress = null
     )
     {
         try
@@ -614,6 +616,8 @@ internal sealed class SaveSyncService
                     SyncFailureKind.Authentication
                 ).ConfigureAwait(false);
 
+            _progress = progress;
+            _progress?.Invoke(new("Checking Steam Cloud"));
             stage = "enumerate";
             var transport = GetTransport();
             var remoteFiles = await transport.EnumerateAsync(cancellationToken)
@@ -624,6 +628,7 @@ internal sealed class SaveSyncService
             var remote = await CaptureRemoteSetAsync(
                 transport,
                 remoteFiles,
+                local,
                 cancellationToken
             ).ConfigureAwait(false);
             stage = "reconcile";
@@ -819,6 +824,7 @@ internal sealed class SaveSyncService
         }
         finally
         {
+            _progress = null;
             ApplyPendingCredentials();
             _syncLock.Release();
         }
@@ -968,66 +974,14 @@ internal sealed class SaveSyncService
         CancellationToken cancellationToken
     )
     {
-        var stagingRoot = PullStagingRoot();
-        var incomingRoot = Path.Combine(stagingRoot, "incoming");
         var localMutationStarted = false;
         var interruptedStateWritten = false;
         var stateFileExisted = File.Exists(_statePath);
         try
         {
-            RecreatePullStaging(stagingRoot);
-            PatchHelper.Log("[Cloud] Pull staging started");
-            var stagedEntries = new List<ManifestEntry>();
-            foreach (
-                var file in remote.Files.Values.OrderBy(
-                    value => value.Entry.Path,
-                    StringComparer.Ordinal
-                )
-            )
-            {
-                if (
-                    local.Files.TryGetValue(file.Entry.Path, out var existing)
-                    && EntriesEqual(existing.Entry, file.Entry)
-                )
-                {
-                    stagedEntries.Add(existing.Entry);
-                    continue;
-                }
-
-                await EnsureRemoteBytesAsync(transport, file, cancellationToken)
-                    .ConfigureAwait(false);
-                var stagedPath = ContainedStagingPath(
-                    incomingRoot,
-                    file.Entry.Path
-                );
-                await CancellableAtomicFile.WriteAllBytesAsync(
-                    stagedPath,
-                    file.Bytes,
-                    overwrite: true,
-                    cancellationToken
-                ).ConfigureAwait(false);
-                var stagedBytes = await File.ReadAllBytesAsync(
-                    stagedPath,
-                    cancellationToken
-                ).ConfigureAwait(false);
-                var stagedEntry = CreateEntry(file.Entry.Path, stagedBytes);
-                if (!EntriesEqual(stagedEntry, file.Entry))
-                    throw new InvalidDataException(
-                        $"Staged Steam save hash mismatch: {file.Entry.Path}"
-                    );
-                file.Bytes = stagedBytes;
-                stagedEntries.Add(stagedEntry);
-            }
-
-            if (!ManifestsEqual(CreateManifest(stagedEntries), remote.Manifest))
-                throw new InvalidDataException(
-                    "Staged Steam saves do not match the remote manifest"
-                );
-            PatchHelper.Log(
-                $"[Cloud] Pull staging validated: {stagedEntries.Count} files"
-            );
-
-            var currentLocal = CaptureStableLocalSet(out var currentLocalVersion);
+            await StagePullAsync(transport, remote, local, cancellationToken).ConfigureAwait(false);
+            _progress?.Invoke(new("Applying verified saves"));
+            var currentLocal = CaptureStableLocalSet(out var currentLocalVersion, keepBytes: false);
             if (
                 currentLocalVersion != capturedLocalVersion
                 || !ManifestsEqual(currentLocal.Manifest, local.Manifest)
@@ -1049,7 +1003,7 @@ internal sealed class SaveSyncService
                 ref localMutationStarted
             );
             cancellationToken.ThrowIfCancellationRequested();
-            var verifiedLocal = CaptureLocalSet();
+            var verifiedLocal = CaptureLocalSet(keepBytes: false);
             if (!ManifestsEqual(verifiedLocal.Manifest, remote.Manifest))
                 throw new InvalidDataException(
                     "Pulled Android saves do not match the staged manifest"
@@ -1091,10 +1045,6 @@ internal sealed class SaveSyncService
             }
             throw;
         }
-        finally
-        {
-            DeletePullStagingBestEffort(stagingRoot);
-        }
     }
 
     private int ApplyStagedPull(
@@ -1119,8 +1069,10 @@ internal sealed class SaveSyncService
             )
                 continue;
 
+            var bytes = File.ReadAllBytes(StagedPath(file.Entry.Path));
+            VerifyFile(file.Entry, bytes);
             localMutationStarted = true;
-            _localStore.WriteFile(file.Entry.Path, file.Bytes);
+            _localStore.WriteFile(file.Entry.Path, bytes);
             changed++;
         }
 
@@ -1230,12 +1182,8 @@ internal sealed class SaveSyncService
         return destination;
     }
 
-    private static void RecreatePullStaging(string stagingRoot)
-    {
-        if (Directory.Exists(stagingRoot))
-            Directory.Delete(stagingRoot, recursive: true);
-        Directory.CreateDirectory(stagingRoot);
-    }
+    private string StagedPath(string path)
+        => ContainedStagingPath(Path.Combine(PullStagingRoot(), "incoming"), path);
 
     private static void DeletePullStagingBestEffort(string stagingRoot)
     {
@@ -1252,7 +1200,7 @@ internal sealed class SaveSyncService
         }
     }
 
-    private static async Task<int> MirrorLocalToSteamAsync(
+    private async Task<int> MirrorLocalToSteamAsync(
         ISaveRemote transport,
         CapturedSaveSet local,
         CapturedSaveSet remote,
@@ -1270,7 +1218,8 @@ internal sealed class SaveSyncService
                 file.Entry.Path, file.Bytes, DateTimeOffset.UtcNow));
         }
 
-        var changed = uploads.Count == 0 ? 0 : await transport.UploadBatchAsync(uploads, cancellationToken)
+        var upload = new TransferProgress(_progress, "Uploading saves", uploads.Count);
+        var changed = uploads.Count == 0 ? 0 : await transport.UploadBatchAsync(uploads, cancellationToken, () => upload.Advance())
             .ConfigureAwait(false);
 
         foreach (var remotePath in remote.Files.Keys)
@@ -1286,12 +1235,12 @@ internal sealed class SaveSyncService
         return changed;
     }
 
-    private CapturedSaveSet CaptureStableLocalSet(out long capturedVersion)
+    private CapturedSaveSet CaptureStableLocalSet(out long capturedVersion, bool keepBytes = true)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var before = Interlocked.Read(ref _localChangeVersion);
-            var captured = CaptureLocalSet();
+            var captured = CaptureLocalSet(keepBytes);
             var after = Interlocked.Read(ref _localChangeVersion);
             if (before == after)
             {
@@ -1305,7 +1254,7 @@ internal sealed class SaveSyncService
         );
     }
 
-    private CapturedSaveSet CaptureLocalSet()
+    private CapturedSaveSet CaptureLocalSet(bool keepBytes)
     {
         var files = new Dictionary<string, CapturedFile>(StringComparer.Ordinal);
         foreach (var path in DiscoverLocalSavePaths())
@@ -1314,7 +1263,7 @@ internal sealed class SaveSyncService
             var entry = CreateEntry(path, bytes);
             files.Add(
                 entry.Path,
-                new CapturedFile(entry, bytes, default)
+                new CapturedFile(entry, keepBytes ? bytes : null, default)
             );
         }
 
@@ -1322,65 +1271,6 @@ internal sealed class SaveSyncService
             CreateManifest(files.Values.Select(file => file.Entry)),
             files
         );
-    }
-
-    private async Task<CapturedSaveSet> CaptureRemoteSetAsync(
-        ISaveRemote transport,
-        IReadOnlyList<SteamCloudTransport.RemoteFile> remoteFiles,
-        CancellationToken cancellationToken
-    )
-    {
-        var files = new Dictionary<string, CapturedFile>(StringComparer.Ordinal);
-        foreach (var remote in remoteFiles)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!TryGetManagedSavePath(remote.Path, out var path))
-                continue;
-            if (!files.ContainsKey(path) && files.Count == MaxSaveFiles)
-                throw new SaveFileLimitExceededException();
-            var hash = NormalizeRemoteHash(remote.ContentHash);
-            byte[] bytes = null;
-            var size = remote.Size;
-            if (hash == null || size < 0)
-            {
-                bytes = await transport.DownloadBytesAsync(remote, cancellationToken)
-                    .ConfigureAwait(false);
-                hash = Hash(bytes);
-                size = bytes.LongLength;
-            }
-
-            var entry = new ManifestEntry
-            {
-                Path = path,
-                Size = size,
-                ContentHash = hash,
-            };
-            files.Add(path, new CapturedFile(entry, bytes, remote));
-        }
-
-        return new CapturedSaveSet(
-            CreateManifest(files.Values.Select(file => file.Entry)),
-            files
-        );
-    }
-
-    private static async Task EnsureRemoteBytesAsync(
-        ISaveRemote transport,
-        CapturedFile file,
-        CancellationToken cancellationToken
-    )
-    {
-        if (file.Bytes == null)
-            file.Bytes = await transport.DownloadBytesAsync(
-                file.Remote,
-                cancellationToken
-            ).ConfigureAwait(false);
-
-        var actual = CreateEntry(file.Entry.Path, file.Bytes);
-        if (!EntriesEqual(actual, file.Entry))
-            throw new InvalidDataException(
-                $"Steam file changed after enumeration: {file.Entry.Path}"
-            );
     }
 
     private static ManifestEntry CreateEntry(string path, byte[] bytes)
@@ -1846,7 +1736,8 @@ internal sealed class SaveSyncService
 
     private ISaveRemote GetTransport()
         => _transport ??= _transportFactory?.Invoke()
-            ?? new SteamCloudTransport(_accountName, _refreshToken);
+            ?? new SteamCloudTransport(_accountName, _refreshToken,
+                () => _progress?.Invoke(new("Reconnecting to Steam")));
 
     private void ResetTransport()
     {
@@ -1934,6 +1825,7 @@ internal sealed class SaveSyncService
         if (!accountChanged)
             return;
 
+        DeletePullStagingBestEffort(PullStagingRoot());
         _stateFileLock.Wait();
         try
         {
@@ -1963,6 +1855,7 @@ internal sealed class SaveSyncService
         string message
     )
     {
+        DeletePullStagingBestEffort(PullStagingRoot());
         Volatile.Write(ref _automaticPushAllowed, 1);
         lock (_stateLock)
         {

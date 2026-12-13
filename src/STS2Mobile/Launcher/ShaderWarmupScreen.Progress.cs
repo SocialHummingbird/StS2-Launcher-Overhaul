@@ -24,8 +24,10 @@ internal sealed partial class ShaderWarmupScreen
 
             internal static ProgressUpdate Complete(WarmupCompletion completion) => new(Message.DoneStatus, Message.Compiled(completion), 100);
             internal static ProgressUpdate CompileProgress(int completed, int total) => new(status: null, Message.CompilingProgress(completed, total), 50 + (double)completed / total * 50);
-            internal static ProgressUpdate SceneScanProgress(int index, int total) => new(status: null, Message.ScanningScenes(index, total), total > 0 ? (double)index / total * 50 : null);
-            internal static ProgressUpdate DetailOnly(string detail) => new(status: null, detail, progress: null);
+            internal static ProgressUpdate SceneScanProgress(int index, int total) => new(status: null, Message.ScanningScenes(index, total), total > 0 ? 15 + (double)index / total * 35 : null);
+            internal static ProgressUpdate Resources(int index, int total, bool filtering)
+                => new(null, $"{(filtering ? "Checking resources" : "Loading materials")}… {index} / {total}",
+                    (filtering ? 0 : 5) + (double)index / total * (filtering ? 5 : 10));
             internal static ProgressUpdate StatusOnly(string status) => new(status, detail: null, progress: null);
             internal void ApplyTo(ShaderWarmupProgress progress)
             {
@@ -56,7 +58,7 @@ internal sealed partial class ShaderWarmupScreen
         internal void Complete(WarmupCompletion completion) => Apply(ProgressUpdate.Complete(completion));
         internal void ReportCompileProgress(int completed, int total) => Apply(ProgressUpdate.CompileProgress(completed, total));
         internal void ReportSceneScanProgress(int index, int total) => Apply(ProgressUpdate.SceneScanProgress(index, total));
-        internal void ShowMaterialsFound(int materialCount) => Apply(ProgressUpdate.DetailOnly(Message.FoundMaterialsDetail(materialCount)));
+        internal void ReportResourceProgress(int index, int total, bool filtering) => Apply(ProgressUpdate.Resources(index, total, filtering));
         internal void ShowCompiling() => Apply(ProgressUpdate.StatusOnly(Message.CompilingStatus));
         internal void ShowScanning() => Apply(ProgressUpdate.StatusOnly(Message.ScanningStatus));
     }
@@ -77,7 +79,6 @@ internal sealed partial class ShaderWarmupScreen
         internal static string WatchdogWarning(int seconds) => $"[ShaderWarmup] Still active after {seconds}s; wrote watchdog status marker";
         internal static string TimeBudgetReached(int seconds) => $"[ShaderWarmup] Time budget reached after {seconds}s; continuing startup with partial warmup";
         internal static string Compiled(WarmupCompletion completion) => $"Compiled {completion.MaterialCount} shaders in {completion.ElapsedMilliseconds}ms";
-        internal static string FoundMaterialsDetail(int materialCount) => $"Found {materialCount} materials...";
         internal static string ScanningScenes(int index, int total) => $"Scanning scenes... {index} / {total}";
         internal static string CompilingProgress(int completed, int total) => $"Compiling {completed} / {total}";
     }

@@ -2,13 +2,27 @@ using System.Collections.Generic;
 using System;
 using System.Threading.Tasks;
 using Godot;
-using System.Linq;
 
 namespace STS2Mobile.Launcher;
 internal sealed partial class ShaderWarmupScreen
 {
+    // Only skip resource classes that cannot be a top-level Material or Shader.
+    // Binary, remapped, and unfamiliar mod resources keep the normal Godot load path.
+    internal static bool CanSkipHeader(string header)
+    {
+        const string prefix = "[gd_resource type=\"";
+        if (!header.StartsWith(prefix, StringComparison.Ordinal)) return false;
+        var end = header.IndexOf('"', prefix.Length);
+        return end >= 0 && header[prefix.Length..end] is
+            "AtlasTexture" or "SpineSkeletonDataResource" or "FontVariation" or "Theme" or "LabelSettings";
+    }
+
+    internal static bool CanSkipScene(ReadOnlySpan<byte> source)
+        => source.StartsWith("[gd_scene "u8) && source.IndexOf("material"u8) < 0;
+
     private static partial class ShaderWarmupMaterialScanner
     {
+        private const int LoadBatchSize = 4;
         private const string GodotShaderExtension = ".gdshader";
         private const string MaterialExtension = ".material";
         private const string RemapExtension = ".remap";
@@ -16,11 +30,14 @@ internal sealed partial class ShaderWarmupScreen
         private const string SceneExtension = ".tscn";
         private const string SceneRoot = "res://scenes";
         private const string TresExtension = ".tres";
-        internal static async Task<ShaderWarmupMaterialScanResult> CollectAsync(SceneTree tree, ShaderWarmupProgress progress, LauncherMonotonicDeadline deadline)
+        internal static async Task<ShaderWarmupMaterialScanResult> CollectAsync(SceneTree tree, ShaderWarmupProgress progress, LauncherMonotonicDeadline deadline, bool interrupted)
         {
-            var materials = new WarmupMaterialCollection();
+            var materials = new WarmupMaterialCollection(interrupted);
             var diagnostics = new ShaderWarmupMaterialScanDiagnostics();
+            var timer = System.Diagnostics.Stopwatch.StartNew();
             await ScanLooseMaterialsAsync(materials, tree, progress, deadline, diagnostics);
+            diagnostics.LooseMilliseconds = timer.ElapsedMilliseconds;
+            timer.Restart();
             if (!deadline.IsExpired)
                 await ScanScenesAsync(materials, tree, progress, deadline, diagnostics);
             else
@@ -29,8 +46,10 @@ internal sealed partial class ShaderWarmupScreen
                 diagnostics.MarkDeadlineReached();
             }
 
+            diagnostics.SceneMilliseconds = timer.ElapsedMilliseconds;
             diagnostics.MaterialsBeforeDedup = materials.Count;
-            var unique = await materials.UniqueByShaderAsync(tree, deadline, diagnostics);
+            diagnostics.BoundedTargetReached = materials.HasBoundedTarget;
+            var unique = materials.Unique;
             diagnostics.UniqueMaterialCount = unique.Count;
             PatchHelper.Log(Message.UniqueShaders(materials.Count, unique.Count));
             diagnostics.LogSummary();
@@ -64,49 +83,18 @@ internal sealed partial class ShaderWarmupScreen
         private static string CleanResourcePath(string dirPath, string cleanName) => ChildPath(dirPath, cleanName);
         private static bool IsSceneFile(string cleanName) => cleanName.EndsWith(SceneExtension);
         private static bool IsSupportedMaterialFile(string cleanName) => cleanName.EndsWith(TresExtension) || cleanName.EndsWith(GodotShaderExtension) || cleanName.EndsWith(MaterialExtension);
-        private sealed class WarmupMaterialCollection
+        private sealed class WarmupMaterialCollection(bool interrupted)
         {
-            private readonly Dictionary<string, Material> _materials = new();
-            internal int Count => _materials.Count;
+            private readonly HashSet<string> _keys = new(StringComparer.Ordinal);
+            internal List<WarmupMaterial> Unique { get; } = new();
+            internal int Count { get; private set; }
+            internal bool HasBoundedTarget => ShaderWarmupRenderPlan.HasBoundedTarget(Unique.Count, interrupted);
 
-            internal bool Contains(string path) => _materials.ContainsKey(path);
-            internal void SetMaterial(string path, Material material) => _materials[path] = material;
-            internal void SetResource(string path, Resource resource)
+            internal void AddResource(string path, Resource resource)
             {
-                if (TryCreateMaterial(resource, out var material))
-                    SetMaterial(path, material);
-            }
-
-            internal void TryAddResource(string path, Resource resource)
-            {
-                if (TryCreateMaterial(resource, out var material))
-                    _materials.TryAdd(path, material);
-            }
-
-            internal async Task<List<WarmupMaterial>> UniqueByShaderAsync(SceneTree tree, LauncherMonotonicDeadline deadline, ShaderWarmupMaterialScanDiagnostics diagnostics)
-            {
-                var unique = new Dictionary<string, WarmupMaterial>();
-                int processed = 0;
-                foreach (var(path, mat)in _materials)
-                {
-                    if (deadline.IsExpired)
-                    {
-                        diagnostics.MarkDeduplicationStoppedByBudget(processed);
-                        break;
-                    }
-
-                    var shaderKey = GetShaderKey(mat);
-                    unique.TryAdd(shaderKey, WarmupMaterial.For(path, mat));
-                    processed++;
-                    if (processed % 32 == 0 && !await LauncherAsyncYield.ProcessFrameAsync(tree, deadline))
-                    {
-                        diagnostics.MarkDeduplicationStoppedByBudget(processed);
-                        break;
-                    }
-                }
-
-                diagnostics.DeduplicatedMaterialCount = processed;
-                return unique.Values.ToList();
+                if (!TryCreateMaterial(resource, out var material)) return;
+                Count++;
+                if (_keys.Add(GetShaderKey(material))) Unique.Add(WarmupMaterial.For(path, material));
             }
         }
 
@@ -118,11 +106,14 @@ internal sealed partial class ShaderWarmupScreen
             private int _resourceLoadFailuresLogged;
             private int _sceneExtractionFailuresLogged;
             internal int DirectoryEnumerationFailureCount { get; private set; }
-            internal int DeduplicatedMaterialCount { get; set; }
-            internal bool DeduplicationStoppedByBudget { get; private set; }
+            internal bool BoundedTargetReached { get; set; }
+            internal int SkippedScenes { get; set; }
             internal bool HardDeadlineReached { get; private set; }
             internal int LoadedLooseResourceCount { get; set; }
             internal int LooseResourceCount { get; set; }
+            internal int SkippedResources { get; set; }
+            internal long LooseMilliseconds { get; set; }
+            internal long SceneMilliseconds { get; set; }
             internal int MaterialsBeforeDedup { get; set; }
             internal int PropertyReadFailureCount { get; private set; }
             internal int ResourceLoadFailureCount { get; private set; }
@@ -144,11 +135,12 @@ internal sealed partial class ShaderWarmupScreen
                     $"Scan scenes: {ScannedSceneCount}/{SceneCount}",
                     $"Scan stopped by budget: {SceneScanStoppedByBudget}",
                     $"Scan hard deadline reached: {HardDeadlineReached}",
-                    $"Scan loose resources: {LoadedLooseResourceCount}/{LooseResourceCount}",
+                    $"Scan loose resources: {LoadedLooseResourceCount}/{LooseResourceCount}, skipped {SkippedResources}",
+                    $"Scan time: loose {LooseMilliseconds} ms, scenes {SceneMilliseconds} ms",
                     $"Scan threaded loads: completed={ThreadedLoadCompletedCount}; requested={ThreadedLoadRequestCount}; timedOut={ThreadedLoadTimeoutCount}",
                     $"Scan materials before dedupe: {MaterialsBeforeDedup}",
-                    $"Scan materials deduplicated: {DeduplicatedMaterialCount}/{MaterialsBeforeDedup}",
-                    $"Scan deduplication stopped by budget: {DeduplicationStoppedByBudget}",
+                    $"Scan scenes without material properties: {SkippedScenes}",
+                    $"Scan bounded render target reached: {BoundedTargetReached}",
                     $"Scan unique materials: {UniqueMaterialCount}",
                     $"Scan failures: directories={DirectoryEnumerationFailureCount}; resources={ResourceLoadFailureCount}; scenes={SceneExtractionFailureCount}; properties={PropertyReadFailureCount}",
                 };
@@ -185,12 +177,6 @@ internal sealed partial class ShaderWarmupScreen
             }
 
             internal void MarkDeadlineReached() => HardDeadlineReached = true;
-            internal void MarkDeduplicationStoppedByBudget(int processed)
-            {
-                DeduplicatedMaterialCount = processed;
-                DeduplicationStoppedByBudget = true;
-                MarkDeadlineReached();
-            }
 
             internal void RecordThreadedLoadCompleted() => ThreadedLoadCompletedCount++;
             internal void RecordThreadedLoadRequested() => ThreadedLoadRequestCount++;
@@ -256,60 +242,75 @@ internal sealed partial class ShaderWarmupScreen
             }
         }
 
-        private static string ChildPath(string dirPath, string fileName) => $"{dirPath}/{fileName}";
+        private static string ChildPath(string dirPath, string fileName)
+            => dirPath == ResourceRoot ? dirPath + fileName : $"{dirPath}/{fileName}";
         private static bool ShouldSkip(string fileName) => fileName is "." or ".." or "debug";
         private static async Task ScanLooseMaterialsAsync(WarmupMaterialCollection materials, SceneTree tree, ShaderWarmupProgress progress, LauncherMonotonicDeadline deadline, ShaderWarmupMaterialScanDiagnostics diagnostics)
         {
             var paths = CollectLooseMaterialPaths(ResourceRoot, deadline, diagnostics);
             diagnostics.LooseResourceCount = paths.Count;
-            for (int index = 0; index < paths.Count; index++)
+            var candidates = new List<string>();
+            for (var i = 0; i < paths.Count; i++)
             {
-                if (deadline.IsExpired)
+                if (deadline.IsExpired) break;
+                var path = paths[i];
+                if (CanSkipResource(path)) diagnostics.SkippedResources++;
+                else candidates.Add(path);
+                if ((i + 1) % 64 == 0)
                 {
-                    diagnostics.MarkDeadlineReached();
-                    break;
-                }
-
-                var path = paths[index];
-                diagnostics.RecordThreadedLoadRequested();
-                var result = await LoadMaterialResourceAsync(tree, path, deadline);
-                if (result.Outcome == LauncherThreadedLoadOutcome.DeadlineExceeded)
-                {
-                    diagnostics.RecordThreadedLoadTimedOut();
-                    diagnostics.MarkDeadlineReached();
-                    break;
-                }
-
-                if (result.Outcome == LauncherThreadedLoadOutcome.Failed)
-                {
-                    diagnostics.RecordResourceLoadFailure(path, result.Failure);
-                }
-                else
-                {
-                    diagnostics.RecordThreadedLoadCompleted();
-                    materials.SetResource(path, result.Resource);
-                    diagnostics.LoadedLooseResourceCount++;
-                }
-
-                if ((index + 1) % 32 == 0)
-                {
-                    progress.ShowMaterialsFound(materials.Count);
-                    if (!await LauncherAsyncYield.ProcessFrameAsync(tree, deadline))
-                    {
-                        diagnostics.MarkDeadlineReached();
-                        break;
-                    }
+                    progress.ReportResourceProgress(i + 1, paths.Count, filtering: true);
+                    if (!await LauncherAsyncYield.ProcessFrameAsync(tree, deadline)) break;
                 }
             }
 
+            for (int i = 0; i < candidates.Count && !deadline.IsExpired && !materials.HasBoundedTarget; i += LoadBatchSize)
+            {
+                // Load independent loose resources together, then consume in deterministic path order.
+                var loads = new Task<LauncherThreadedLoadResult>[Math.Min(LoadBatchSize, candidates.Count - i)];
+                for (int j = 0; j < loads.Length; j++)
+                    loads[j] = LoadResourceAsync(tree, candidates[i + j], string.Empty, deadline, diagnostics);
+                var batch = await Task.WhenAll(loads);
+                for (int j = 0; j < batch.Length; j++)
+                {
+                    var result = batch[j];
+                    var path = candidates[i + j];
+                    if (result.Outcome == LauncherThreadedLoadOutcome.Loaded)
+                    {
+                        materials.AddResource(path, result.Resource);
+                        diagnostics.LoadedLooseResourceCount++;
+                    }
+                    else if (result.Outcome != LauncherThreadedLoadOutcome.DeadlineExceeded)
+                        diagnostics.RecordResourceLoadFailure(path, result.Failure);
+                }
+                progress.ReportResourceProgress(i + batch.Length, candidates.Count, filtering: false);
+            }
+
+            if (deadline.IsExpired) diagnostics.MarkDeadlineReached();
             PatchHelper.Log(Message.FoundLooseMaterials(materials.Count));
-            progress.ShowMaterialsFound(materials.Count);
-            await LauncherAsyncYield.ProcessFrameAsync(tree, deadline);
         }
 
-        private static async Task<LauncherThreadedLoadResult> LoadMaterialResourceAsync(SceneTree tree, string path, LauncherMonotonicDeadline deadline)
+        private static bool CanSkipResource(string path)
         {
-            return await LauncherThreadedResourceLoader.LoadAsync(tree, path, string.Empty, deadline);
+            if (!path.EndsWith(TresExtension, StringComparison.Ordinal)
+                || FileAccess.FileExists(path + RemapExtension)) return false;
+            using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
+            if (file == null) return false;
+            var header = file.GetBuffer((long)Math.Min(96UL, file.GetLength()));
+            return CanSkipHeader(System.Text.Encoding.ASCII.GetString(header));
+        }
+
+        private static async Task<LauncherThreadedLoadResult> LoadResourceAsync(SceneTree tree,
+            string path, string type, LauncherMonotonicDeadline deadline, ShaderWarmupMaterialScanDiagnostics diagnostics)
+        {
+            diagnostics.RecordThreadedLoadRequested();
+            var result = await LauncherThreadedResourceLoader.LoadAsync(tree, path, type, deadline);
+            if (result.Outcome == LauncherThreadedLoadOutcome.Loaded) diagnostics.RecordThreadedLoadCompleted();
+            if (result.Outcome == LauncherThreadedLoadOutcome.DeadlineExceeded)
+            {
+                diagnostics.RecordThreadedLoadTimedOut();
+                diagnostics.MarkDeadlineReached();
+            }
+            return result;
         }
 
         private static List<string> CollectLooseMaterialPaths(string dirPath, LauncherMonotonicDeadline deadline, ShaderWarmupMaterialScanDiagnostics diagnostics)
@@ -341,6 +342,6 @@ internal sealed partial class ShaderWarmupScreen
         internal static string FoundLooseMaterials(int materialCount) => $"[ShaderWarmup] Found {materialCount} materials from loose resource files";
         internal static string DirectoryEnumerationFailed(string dirPath, Exception ex) => $"[ShaderWarmup] Failed to enumerate {dirPath}: {ex.Message}";
         internal static string ResourceLoadFailed(string cleanPath, string failure) => $"[ShaderWarmup] Failed to load {cleanPath}: {failure}";
-        internal static string ScanSummary(ShaderWarmupMaterialScanner.ShaderWarmupMaterialScanDiagnostics diagnostics) => "[ShaderWarmup] Scan summary: " + $"scenes={diagnostics.ScannedSceneCount}/{diagnostics.SceneCount}; " + $"loads={diagnostics.ThreadedLoadCompletedCount}/{diagnostics.ThreadedLoadRequestCount}; " + $"loadTimeouts={diagnostics.ThreadedLoadTimeoutCount}; " + $"materials={diagnostics.UniqueMaterialCount}/{diagnostics.MaterialsBeforeDedup} unique; " + $"deduplicated={diagnostics.DeduplicatedMaterialCount}/{diagnostics.MaterialsBeforeDedup}; " + $"dedupeBudgetStopped={diagnostics.DeduplicationStoppedByBudget}; " + $"budgetStopped={diagnostics.SceneScanStoppedByBudget}; " + $"deadlineReached={diagnostics.HardDeadlineReached}; " + "failures=" + $"directories:{diagnostics.DirectoryEnumerationFailureCount}, " + $"resources:{diagnostics.ResourceLoadFailureCount}, " + $"scenes:{diagnostics.SceneExtractionFailureCount}, " + $"properties:{diagnostics.PropertyReadFailureCount}";
+        internal static string ScanSummary(ShaderWarmupMaterialScanner.ShaderWarmupMaterialScanDiagnostics diagnostics) => "[ShaderWarmup] Scan summary: " + $"skipped={diagnostics.SkippedResources} looseMs={diagnostics.LooseMilliseconds} sceneMs={diagnostics.SceneMilliseconds} scenes={diagnostics.ScannedSceneCount}/{diagnostics.SceneCount}; " + $"loads={diagnostics.ThreadedLoadCompletedCount}/{diagnostics.ThreadedLoadRequestCount}; " + $"loadTimeouts={diagnostics.ThreadedLoadTimeoutCount}; " + $"materials={diagnostics.UniqueMaterialCount}/{diagnostics.MaterialsBeforeDedup} unique; " + $"skippedScenes={diagnostics.SkippedScenes}; bounded={diagnostics.BoundedTargetReached}; " + $"budgetStopped={diagnostics.SceneScanStoppedByBudget}; " + $"deadlineReached={diagnostics.HardDeadlineReached}; " + "failures=" + $"directories:{diagnostics.DirectoryEnumerationFailureCount}, " + $"resources:{diagnostics.ResourceLoadFailureCount}, " + $"scenes:{diagnostics.SceneExtractionFailureCount}, " + $"properties:{diagnostics.PropertyReadFailureCount}";
     }
 }

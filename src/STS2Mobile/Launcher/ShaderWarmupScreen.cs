@@ -67,7 +67,7 @@ internal sealed partial class ShaderWarmupScreen : Control
         progress.ShowScanning();
         WriteWarmupStatus("waiting-post-draw", "Waiting before shader resource scan");
         await WaitPostDrawAsync(deadline);
-        var materials = await ShaderWarmupMaterialScanner.CollectAsync(tree, progress, deadline);
+        var materials = await ShaderWarmupMaterialScanner.CollectAsync(tree, progress, deadline, _marker.Interrupted);
         PatchHelper.Log(Message.Collected(materials.Materials.Count));
         WriteWarmupStatus("collected", $"Collected {materials.Materials.Count} unique shader warmup materials", materials.Diagnostics.ToEvidenceLines());
         return materials;
@@ -105,6 +105,10 @@ internal sealed partial class ShaderWarmupScreen : Control
         internal bool PreviousRenderCrashSuspected { get; }
         internal bool IsPartial => TargetMaterialCount < TotalMaterialCount;
 
+        // Once this many distinct materials are known, later scenes cannot change the ordered render prefix.
+        internal static bool HasBoundedTarget(int count, bool interrupted)
+            => OperatingSystem.IsAndroid() && count > (interrupted ? PreviousRenderCrashLimit : AndroidLargeMaterialThreshold);
+
         internal static ShaderWarmupRenderPlan ForMaterialCount(int totalMaterialCount, bool previousRenderCrashSuspected)
         {
             int normalizedTotal = Math.Max(0, totalMaterialCount);
@@ -113,7 +117,7 @@ internal sealed partial class ShaderWarmupScreen : Control
                 return Create("android-render-crash-recovery", "Previous shader warmup marker stopped during rendering; using a minimal compatibility warmup to avoid a crash loop", normalizedTotal, PreviousRenderCrashLimit, AndroidBatchSize, previousRenderCrashSuspected);
             }
 
-            if (OperatingSystem.IsAndroid() && normalizedTotal > AndroidLargeMaterialThreshold)
+            if (HasBoundedTarget(normalizedTotal, previousRenderCrashSuspected))
             {
                 return Create("android-bounded-large-shader-set", "Android shader set is large; using bounded compatibility warmup so startup is not blocked by driver/resource pressure", normalizedTotal, AndroidLargeMaterialLimit, AndroidBatchSize, previousRenderCrashSuspected);
             }

@@ -1,5 +1,4 @@
 using System;
-using System.Threading;
 using System.Threading.Tasks;
 using STS2Mobile.Steam;
 
@@ -7,11 +6,8 @@ namespace STS2Mobile.Launcher;
 
 internal sealed partial class LauncherController
 {
-    private int _saveSyncRunning;
-    private int _saveSyncUiAvailable = 1;
-    private int _launchAfterSaveSyncPending;
-    private CancellationTokenSource _saveSyncCancellation;
-    private Task _saveSyncTask = Task.CompletedTask;
+    private LauncherSaveSyncOperation _saveSync;
+    private bool _saveSyncUiAvailable = true;
     private LauncherSaveSyncPresentation _saveSyncPresentation;
     private LauncherSaveSyncPresentation _saveSyncPresentationBeforeOperation;
     private bool _saveSyncPresentationInitialized;
@@ -51,8 +47,8 @@ internal sealed partial class LauncherController
 
     internal void CancelSaveSyncForLauncherExit()
     {
-        Volatile.Write(ref _saveSyncUiAvailable, 0);
-        CancelActiveSaveSync();
+        _saveSyncUiAvailable = false;
+        _saveSync?.Cancel();
     }
 
     private void SaveSyncNowPressed()
@@ -77,7 +73,7 @@ internal sealed partial class LauncherController
 
     private void RefreshSaveSyncPresentation()
     {
-        if (Volatile.Read(ref _saveSyncRunning) != 0)
+        if (_saveSync != null)
             return;
 
         ApplySaveSyncPresentation(
@@ -92,12 +88,11 @@ internal sealed partial class LauncherController
         bool overwriteConfirmed
     )
     {
-        if (Interlocked.CompareExchange(ref _saveSyncRunning, 1, 0) != 0)
+        if (_saveSync != null || !_saveSyncUiAvailable)
             return;
 
         if (!SaveSyncService.TryGetActive(out var service))
         {
-            Interlocked.Exchange(ref _saveSyncRunning, 0);
             ApplySaveSyncPresentation(
                 LauncherSaveSyncPresentation.FromStatus(
                     SaveSyncService.GetStatusSnapshot()
@@ -119,45 +114,41 @@ internal sealed partial class LauncherController
         ApplySaveSyncPresentation(
             LauncherSaveSyncPresentation.Syncing()
         );
-        var cancellation = new CancellationTokenSource();
-        _saveSyncCancellation = cancellation;
-        _saveSyncTask = RunSaveSyncAsync(
-            service,
-            request,
-            overwriteConfirmed,
-            cancellation.Token
-        );
+        _saveSync = new LauncherSaveSyncOperation(_runOnMainThread, progress =>
+            ApplySaveSyncPresentation(LauncherSaveSyncPresentation.Syncing(progress)));
+        _ = RunSaveSyncAsync(service, request, overwriteConfirmed, _saveSync);
     }
 
     private async Task RunSaveSyncAsync(
         SaveSyncService service,
         SaveSyncService.SyncRequest request,
         bool overwriteConfirmed,
-        CancellationToken cancellationToken
+        LauncherSaveSyncOperation operation
     )
     {
-        SaveSyncService.SyncResult result;
+        SaveSyncService.SyncResult result = default;
         try
         {
-            result = await Task.Run(() => service.SyncAsync(
-                request,
-                overwriteConfirmed,
-                localWritesAreStopped: true,
-                cancellationToken
-            )).ConfigureAwait(false);
+            result = await Task.Run(() => service.SyncAsync(request, overwriteConfirmed,
+                localWritesAreStopped: true, operation.Token, operation.Report)).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            PatchHelper.Log(
-                $"[Cloud] Manual synchronization task failed: {ex.GetType().Name}"
-            );
-            ReleaseSaveSyncOperation();
-            QueueSaveSyncUiCompletion(FinishSaveSyncFailure);
-            return;
+            PatchHelper.Log($"[Cloud] Manual synchronization task failed: {ex.GetType().Name}");
+            SaveSyncService.ReportFailure(SaveSyncService.SyncFailureKind.Other);
         }
 
-        ReleaseSaveSyncOperation();
-        QueueSaveSyncUiCompletion(() => FinishSaveSync(request, result));
+        _runOnMainThread(() =>
+        {
+            _saveSync = null;
+            if (_saveSyncUiAvailable)
+            {
+                FinishSaveSync(request, result);
+                if (!result.Success && operation.LaunchPending)
+                    _view.SetStatus("Play paused. Check Steam Cloud in Saves, then press Play again.", LauncherStatusSeverity.Warning);
+            }
+            operation.Finish(_saveSyncUiAvailable && result.Success);
+        });
     }
 
     private void FinishSaveSync(
@@ -237,28 +228,6 @@ internal sealed partial class LauncherController
         );
     }
 
-    private void FinishSaveSyncFailure()
-    {
-        SaveSyncService.ReportFailure(SaveSyncService.SyncFailureKind.Other);
-        _view.SetSaveSyncControlsDisabled(false);
-        ApplySaveSyncPresentation(
-            LauncherSaveSyncPresentation.SyncFailed(
-                SaveSyncService.GetStatusSnapshot()
-            )
-        );
-    }
-
-    private void QueueSaveSyncUiCompletion(Action completion)
-    {
-        if (Volatile.Read(ref _saveSyncUiAvailable) == 0)
-            return;
-
-        _runOnMainThread(() =>
-        {
-            if (Volatile.Read(ref _saveSyncUiAvailable) != 0)
-                completion();
-        });
-    }
 
     private void ApplySaveSyncPresentation(LauncherSaveSyncPresentation presentation)
     {
@@ -272,60 +241,13 @@ internal sealed partial class LauncherController
 
     private void LaunchAfterSaveSync(Action launch)
     {
-        if (Interlocked.CompareExchange(ref _launchAfterSaveSyncPending, 1, 0) != 0)
-            return;
-
-        var syncTask = CancelActiveSaveSync();
-        if (syncTask == null || syncTask.IsCompleted)
+        if (_saveSync == null)
         {
-            Interlocked.Exchange(ref _launchAfterSaveSyncPending, 0);
             launch();
             return;
         }
 
-        _view.SetStatus("Finishing save synchronization before launch...", LauncherStatusSeverity.Working);
-        _ = CompleteLaunchAfterSaveSyncAsync(syncTask, launch);
-    }
-
-    private async Task CompleteLaunchAfterSaveSyncAsync(Task syncTask, Action launch)
-    {
-        var cleanupFinished = true;
-        try
-        {
-            cleanupFinished = await LauncherSaveCleanup.WaitAsync(syncTask, TimeSpan.FromSeconds(15)).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            PatchHelper.Log($"[Cloud] Manual synchronization cleanup failed: {ex.GetType().Name}");
-        }
-
-        _runOnMainThread(() =>
-        {
-            Interlocked.Exchange(ref _launchAfterSaveSyncPending, 0);
-            if (Volatile.Read(ref _saveSyncUiAvailable) != 0)
-            {
-                if (cleanupFinished) launch();
-                else _view.SetStatus("Save synchronization is still finishing. Launch was stopped to protect your saves. Wait, then press Play again.", LauncherStatusSeverity.Warning);
-            }
-        });
-    }
-
-    private Task CancelActiveSaveSync()
-    {
-        try
-        {
-            Volatile.Read(ref _saveSyncCancellation)?.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-
-        return Volatile.Read(ref _saveSyncTask);
-    }
-
-    private void ReleaseSaveSyncOperation()
-    {
-        Interlocked.Exchange(ref _saveSyncRunning, 0);
-        Interlocked.Exchange(ref _saveSyncCancellation, null)?.Dispose();
+        _saveSync.LaunchWhenReady(launch);
+        _view.SetStatus("Keep the launcher open. Play will start when saves finish syncing.", LauncherStatusSeverity.Working);
     }
 }

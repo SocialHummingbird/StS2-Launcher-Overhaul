@@ -35,14 +35,16 @@ internal interface ISaveRemote : IDisposable
         CancellationToken cancellationToken
     );
 
-    Task<byte[]> DownloadBytesAsync(
-        SteamCloudTransport.RemoteFile file,
+    Task DownloadBatchAsync(
+        IReadOnlyList<SteamCloudTransport.RemoteFile> files,
+        Func<SteamCloudTransport.RemoteFile, byte[], CancellationToken, Task> receive,
         CancellationToken cancellationToken
     );
 
     Task<int> UploadBatchAsync(
         IReadOnlyList<SteamCloudTransport.UploadFile> files,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        Action verified = null
     );
 
     Task DeleteAsync(string path, CancellationToken cancellationToken);
@@ -80,7 +82,7 @@ internal sealed partial class SteamCloudTransport : ISaveRemote
     {
         private readonly SteamConnection _connection;
 
-        internal SteamConnectionClient(string accountName, string refreshToken)
+        internal SteamConnectionClient(string accountName, string refreshToken, Action reconnecting)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(accountName);
             ArgumentException.ThrowIfNullOrWhiteSpace(refreshToken);
@@ -88,7 +90,7 @@ internal sealed partial class SteamCloudTransport : ISaveRemote
                 accountName,
                 refreshToken,
                 ConnectionIdleTimeoutMs
-            );
+            ) { CloudReconnecting = reconnecting };
         }
 
         public void BeginOperation()
@@ -121,9 +123,9 @@ internal sealed partial class SteamCloudTransport : ISaveRemote
     private bool _poisoned;
     private bool _disposed;
 
-    internal SteamCloudTransport(string accountName, string refreshToken)
+    internal SteamCloudTransport(string accountName, string refreshToken, Action reconnecting)
         : this(
-            new SteamConnectionClient(accountName, refreshToken),
+            new SteamConnectionClient(accountName, refreshToken, reconnecting),
             OperatingSystem.IsAndroid()
                 ? AndroidJavaHttpMessageHandler.CreateCdnClient()
                 : new HttpClient { Timeout = TimeSpan.FromMinutes(2) },
@@ -207,7 +209,18 @@ internal sealed partial class SteamCloudTransport : ISaveRemote
         return files;
     }
 
-    public Task<byte[]> DownloadBytesAsync(
+    public Task DownloadBatchAsync(
+        IReadOnlyList<RemoteFile> files,
+        Func<RemoteFile, byte[], CancellationToken, Task> receive,
+        CancellationToken cancellationToken
+    ) => RunOperationAsync(
+        token => TransferBatchAsync(files, async (file, deadline, _, _) =>
+        {
+            var bytes = await DownloadBytesCoreAsync(file.Path, deadline).ConfigureAwait(false);
+            await receive(file, bytes, deadline).ConfigureAwait(false);
+        }, token), cancellationToken, applyOperationTimeout: false);
+
+    internal Task<byte[]> DownloadBytesAsync(
         RemoteFile file,
         CancellationToken cancellationToken
     )
@@ -674,7 +687,8 @@ internal sealed partial class SteamCloudTransport : ISaveRemote
 
     private async Task RunOperationAsync(
         Func<CancellationToken, Task> operation,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool applyOperationTimeout = true
     )
     {
         await RunOperationAsync(
@@ -683,7 +697,8 @@ internal sealed partial class SteamCloudTransport : ISaveRemote
                 await operation(token).ConfigureAwait(false);
                 return true;
             },
-            cancellationToken
+            cancellationToken,
+            applyOperationTimeout
         ).ConfigureAwait(false);
     }
 

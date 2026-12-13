@@ -7,6 +7,28 @@ namespace STS2Mobile.GameIdentityTests;
 
 internal static partial class Program
 {
+    private static void WarmupFiltersKnownTypes()
+    {
+        foreach (var type in new[] { "AtlasTexture", "SpineSkeletonDataResource", "FontVariation", "Theme", "LabelSettings" })
+            True(ShaderWarmupScreen.CanSkipHeader($"[gd_resource type=\"{type}\" load_steps=2 format=3]"),
+                $"Skip {type} before requesting any dependencies.");
+        foreach (var header in new[] { "", "RSRC", "[gd_resource type=\"ModMaterial\" format=3]",
+            "[gd_resource type=\"ShaderMaterial\" format=3]", "[gd_resource type=\"VisualShader\" format=3]",
+            "[gd_resource type=\"AtlasTextureExt\" format=3]", "[gd_resource type=\"Resource\" script_class=\"AtlasTexture\"]" })
+            True(!ShaderWarmupScreen.CanSkipHeader(header), $"Unknown and shader resources must still load: {header}");
+    }
+
+    private static void WarmupSceneFilter()
+    {
+        True(ShaderWarmupScreen.CanSkipScene("[gd_scene format=3]\n[node name=\"Empty\"]"u8),
+            "A text scene without material properties has nothing for the scanner.");
+        True(!ShaderWarmupScreen.CanSkipScene("RSRC"u8), "Load opaque scenes normally.");
+        True(!ShaderWarmupScreen.CanSkipScene("[gd_scene format=3]\nprocess_material = SubResource(1)"u8),
+            "Particle materials must still load.");
+        True(!ShaderWarmupScreen.CanSkipScene("[gd_scene format=3]\nsurface_material_override/0 = ExtResource(1)"u8),
+            "Surface overrides must still load.");
+    }
+
     private static void WarmupMarkersMatchMountedGameAndRenderer()
     {
         using var fixture = GameInstallFixture.Create();

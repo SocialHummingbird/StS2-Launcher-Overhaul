@@ -5,6 +5,9 @@ namespace STS2Mobile.Launcher.Sections;
 
 internal sealed partial class ActionSection
 {
+    private SaveSyncProgressView _saveProgress;
+    private SaveSyncProgressView _homeSaveProgress;
+
     private (
         VBoxContainer Group,
         Button SyncNowButton,
@@ -48,6 +51,8 @@ internal sealed partial class ActionSection
         };
         status.AddThemeColorOverride("font_color", LauncherComponentTheme.TextPrimary);
         group.AddChild(status);
+        _saveProgress = new SaveSyncProgressView(scale, compact);
+        group.AddChild(_saveProgress);
 
         var details = BuildStateRows(scale);
         details.Name = "SaveSyncDetails";
@@ -136,6 +141,8 @@ internal sealed partial class ActionSection
         );
         _saveSyncStatus.SetMeta("save_sync_state", presentation.State.ToString());
         _saveSyncDetails.Visible = presentation.ShowEndpointDetails;
+        _saveProgress.UpdateProgress(presentation.Progress);
+        _homeSaveProgress.UpdateProgress(presentation.Progress);
         _saveLocalState.Text = PresentationText(
             presentation.LocalState,
             "Saved locally"

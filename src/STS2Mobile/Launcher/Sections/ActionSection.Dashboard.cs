@@ -83,6 +83,8 @@ internal sealed partial class ActionSection
         columns.AddChild(overview);
         overview.AddChild(Heading("Game overview"));
         _homeSaveDetail = Card(overview, LauncherDestination.Saves, "Steam Cloud", "HomeSaveDetail", "#67ddc8");
+        _homeSaveProgress = new SaveSyncProgressView(_scale, _compact);
+        overview.AddChild(_homeSaveProgress);
         _homeSaveSync = QuickAction(overview, "HomeSaveSync", "Sync now", () => SaveSyncNowPressed?.Invoke());
         _homeVersionDetail = Card(overview, LauncherDestination.Versions, "Game version", "HomeVersionDetail", "#82bbff");
         _homeCheck = QuickAction(overview, "HomeCheckVersion", "Check for updates", InvokeVersionPrimaryAction);
@@ -340,7 +342,7 @@ internal sealed partial class ActionSection
             SteamGameBranch.Beta => "Beta",
             _ => SteamGameBranch.DisplayName(_gameBranch),
         };
-        _homeSaveDetail.Set($"{_homeSyncState} · {_homeSaveNamespace}");
+        _homeSaveDetail.Set(_homeSaveProgress.Visible ? _homeSyncState : $"{_homeSyncState} · {_homeSaveNamespace}");
         var status = _versionCheckOutcome switch
         {
             LauncherVersionCheckOutcome.UpToDate => "Up to date",
