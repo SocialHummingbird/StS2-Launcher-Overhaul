@@ -34,7 +34,7 @@ Already installed? Update over your existing app. **Do not uninstall or clear ap
 
 Android support is still experimental. Performance, audio, graphics, and mod compatibility depend on your device and game version.
 
-The current release is **v0.2.450**. It updates Android version checks and keyboard handling. See the [release notes](docs/release-notes/v0.2.450.md) for update instructions.
+The current release is **v0.2.451**. It adds diagnostics for progress that looks out of date after Steam Cloud sync. See the [release notes](docs/release-notes/v0.2.451.md) for update and reporting instructions.
 
 ## Help and documentation
 

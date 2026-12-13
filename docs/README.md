@@ -12,6 +12,7 @@
 
 - [Latest release](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/latest)
 - [Current Android testing status](current-android-status.md)
+- [v0.2.451 release notes](release-notes/v0.2.451.md) explain how to report stale progress after Steam Cloud sync.
 - [v0.2.450 release notes](release-notes/v0.2.450.md) cover Android updater and keyboard maintenance.
 - [v0.2.449 release notes](release-notes/v0.2.449.md) cover resumable Steam Cloud downloads, sync progress and shader warmup.
 - [v0.2.448 release notes](release-notes/v0.2.448.md) cover Steam Cloud sync for large save histories.

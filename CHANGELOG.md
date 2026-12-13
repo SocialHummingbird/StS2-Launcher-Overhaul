@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-13 - v0.2.451 Steam Cloud save diagnostics
+
+- Show which progress file the game loads, including profile, vanilla or modded mode and backup use. Support reports now include file sizes and checksums for comparing game reads and writes with Steam Cloud transfers.
+- Keep **Create support report** available in Help before sign-in. See the [release notes](docs/release-notes/v0.2.451.md) for how to report stale progress.
+
 ## 2026-12-13 - v0.2.450 Android updater and keyboard maintenance
 
 - Use AndroidX to read build numbers consistently in the updater and recovery screen. Keep signer checks on Android 7 and 8.
