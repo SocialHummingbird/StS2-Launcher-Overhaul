@@ -34,7 +34,7 @@ Already installed? Update over your existing app. **Do not uninstall or clear ap
 
 Android support is still experimental. Performance, audio, graphics, and mod compatibility depend on your device and game version.
 
-The current release is **v0.2.449**. Steam Cloud sync shows progress, downloads up to three files at once and reuses verified files after an interruption. Android shader warmup also skips unnecessary loads. See the [release notes](docs/release-notes/v0.2.449.md) for update instructions.
+The current release is **v0.2.450**. It updates Android version checks and keyboard handling. See the [release notes](docs/release-notes/v0.2.450.md) for update instructions.
 
 ## Help and documentation
 
