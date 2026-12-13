@@ -107,6 +107,7 @@ internal sealed partial class ActionSection
         };
         actions.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(6, _scale));
         MoveTo(actions, _diagnosticsButton);
+        _diagnosticsButton.Visible = true;
         var reportBug = new StyledButton("Report a bug on GitHub", _scale, height: LauncherSectionMetrics.SecondaryButtonHeight)
         {
             Name = "ReportBugOnGitHub",

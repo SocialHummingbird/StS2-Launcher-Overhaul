@@ -2,7 +2,19 @@
 
 Updated December 13, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.450
+## Current release v0.2.451
+
+[Release notes](release-notes/v0.2.451.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.451/StS2Launcher-v0.2.451-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.451/StS2Launcher-v0.2.451-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Android | Lint found no issues. All 64 JVM tests passed. Both checks also passed on GitHub for the [release source](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/actions/runs/49125353503). |
+| Saves and startup | All 293 managed tests and 17 local scenarios passed, including a check that reports distinguish Steam Cloud transfers from gameplay. These scenarios use a simulated remote service. |
+| Launcher | Phone and tablet interaction checks passed. Godot reported resource cleanup errors on exit from the desktop preview with an active mod, after the assertions passed. |
+| Samsung SM-F711B | An isolated test build exercised the diagnostics with simulated Steam Cloud data. The stale progress reported on the S25 Ultra still needs a live support report. |
+| Release package | Build `451001` passed APK contents, crypto and upgrade compatibility checks against `450001`. The packaged launcher assembly matched both managed test builds. |
+
+## Previous release v0.2.450
 
 [Release notes](release-notes/v0.2.450.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.450/StS2Launcher-v0.2.450-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.450/StS2Launcher-v0.2.450-arm64-v8a.apk.sha256).
 

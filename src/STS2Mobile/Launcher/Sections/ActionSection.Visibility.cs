@@ -109,7 +109,6 @@ internal sealed partial class ActionSection
 
     private void ShowDestinationTools()
     {
-        _diagnosticsButton.Visible = true;
         _refreshVersionsButton.Visible = true;
         _redownloadButton.Visible = true;
         _showLastErrorButton.Visible = true;

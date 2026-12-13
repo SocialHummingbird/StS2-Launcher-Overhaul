@@ -12,7 +12,7 @@ internal sealed partial class SteamCloudTransport
 {
     private const int TransferWorkerCount = 3;
 
-    public Task<int> UploadBatchAsync(IReadOnlyList<UploadFile> files, CancellationToken cancellationToken, Action verified = null)
+    public Task<int> UploadBatchAsync(IReadOnlyList<UploadFile> files, CancellationToken cancellationToken, Action<UploadFile> verified = null)
     {
         ArgumentNullException.ThrowIfNull(files);
         var canonical = new List<UploadFile>(files.Count);
@@ -30,7 +30,7 @@ internal sealed partial class SteamCloudTransport
         return RunOperationAsync(token => UploadBatchCoreAsync(canonical, token, verified), cancellationToken, applyOperationTimeout: false);
     }
 
-    private async Task<int> UploadBatchCoreAsync(IReadOnlyList<UploadFile> files, CancellationToken cancellationToken, Action verified)
+    private async Task<int> UploadBatchCoreAsync(IReadOnlyList<UploadFile> files, CancellationToken cancellationToken, Action<UploadFile> verified)
     {
         var uploaded = 0;
         var metadataVerified = 0;
@@ -42,7 +42,7 @@ internal sealed partial class SteamCloudTransport
             deadline.ThrowIfCancellationRequested();
             if (outcome == UploadOutcome.Uploaded) Interlocked.Increment(ref uploaded);
             if (usedMetadata) Interlocked.Increment(ref metadataVerified);
-            verified?.Invoke();
+            verified?.Invoke(file);
         }, cancellationToken).ConfigureAwait(false);
         PatchHelper.Log($"[Cloud] Upload batch verified: uploaded={uploaded}, already-current={files.Count - uploaded}, metadata={metadataVerified}, read-back={files.Count - metadataVerified}");
         return uploaded;
