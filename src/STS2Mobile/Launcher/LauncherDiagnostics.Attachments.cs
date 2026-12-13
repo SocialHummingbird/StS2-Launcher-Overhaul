@@ -18,6 +18,7 @@ internal static partial class LauncherDiagnostics
 
     private static void AppendRawErrorDiagnostics(StringBuilder sb, string dataDir)
     {
+        AppendSaveDiagnostics(sb, dataDir);
         AppendAttachments(sb, RawErrorLogFiles(dataDir));
         AppendRawLogcatTail(sb);
     }

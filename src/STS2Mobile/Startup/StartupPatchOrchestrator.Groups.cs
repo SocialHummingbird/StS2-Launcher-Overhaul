@@ -57,6 +57,7 @@ internal static partial class StartupPatchOrchestrator
             false,
             new PatchStep[]
             {
+                new("Progress load diagnostics", LauncherPatches.ApplySaveDiagnostics),
                 new("LAN multiplayer", LanMultiplayerPatcher.Apply),
             }
         );

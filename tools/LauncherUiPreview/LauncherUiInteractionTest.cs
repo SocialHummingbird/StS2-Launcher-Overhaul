@@ -652,6 +652,13 @@ internal static class LauncherUiInteractionTest
         GD.Print("PREVIEW_DOWNLOAD_PAUSE_RESUME=passed");
     }
 
+    internal static void AssertSupportBeforeSignIn(LauncherView view, Node root)
+    {
+        view.SelectDestination(LauncherDestination.Help);
+        Expect(!FindVisibleButton(root, "Create support report").Disabled,
+            "A player who cannot sign in must still be able to export a support report.");
+    }
+
     private static void AssertHelpJourney(
         LauncherView view,
         Node root,

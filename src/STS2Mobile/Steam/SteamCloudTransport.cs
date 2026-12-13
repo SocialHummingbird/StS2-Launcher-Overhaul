@@ -44,7 +44,7 @@ internal interface ISaveRemote : IDisposable
     Task<int> UploadBatchAsync(
         IReadOnlyList<SteamCloudTransport.UploadFile> files,
         CancellationToken cancellationToken,
-        Action verified = null
+        Action<SteamCloudTransport.UploadFile> verified = null
     );
 
     Task DeleteAsync(string path, CancellationToken cancellationToken);

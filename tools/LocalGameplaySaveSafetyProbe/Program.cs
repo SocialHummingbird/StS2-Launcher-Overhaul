@@ -38,6 +38,7 @@ internal static class Program
             "sync failures log the stage and safe error codes",
             SyncFailureDiagnosticsAsync
         );
+        await RunAsync("support reports distinguish progress transfers from gameplay", ProgressDiagnosticsAsync);
         await RunAsync(
             "interrupted Pull leaves local saves intact",
             InterruptedPullLeavesLocalSavesIntactAsync
@@ -74,7 +75,7 @@ internal static class Program
         await RunAsync("partial upload batch preserves baseline and gates deletions", PartialUploadBatchPreservesRecoveryAsync);
         await RunAsync("gameplay changes during upload batch stay pending", GameplayChangesDuringBatchAsync);
         await RunAsync("credential refresh waits for upload batch", CredentialsWaitForBatchAsync);
-        Console.WriteLine($"Focused local-save, synchronization, mod, version, and startup probe passed {_passed}/16 scenarios.");
+        Console.WriteLine($"Focused local-save, synchronization, mod, version, and startup probe passed {_passed} scenarios.");
         Console.WriteLine(
             "Scope: FakeSaveRemote validates deterministic synchronization behavior only; it does not prove Steam Cloud or Android transport."
         );
@@ -287,22 +288,25 @@ internal static class Program
         var root = NewTempDirectory();
         try
         {
+            const string progress = "profile1/saves/progress.save";
+            // A blocked diagnostic destination must not prevent the save or its upload notification.
+            Directory.CreateDirectory(SaveDiagnostics.LogPath(root));
             var callbackSawCommittedBytes = false;
             ISaveStore store = new AndroidLocalSaveStore(
                 root,
                 path =>
                 {
-                    if (path == "profile.save")
+                    if (path == progress)
                     {
                         callbackSawCommittedBytes =
                             File.ReadAllText(Path.Combine(root, path)) == "committed";
                     }
                 }
             );
-            store.WriteFile("profile.save", "committed");
+            store.WriteFile(progress, "committed");
             Expect(
-                callbackSawCommittedBytes,
-                "The save notification ran before the local commit."
+                callbackSawCommittedBytes && store.ReadFile(progress) == "committed",
+                "A diagnostic failure blocked the commit, read or notification."
             );
 
             var destination = Path.Combine(root, "current_run.save");
@@ -622,6 +626,57 @@ internal static class Program
         finally
         {
             PatchHelper.LogEmitted -= messages.Add;
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static async Task ProgressDiagnosticsAsync()
+    {
+        var root = NewTempDirectory();
+        try
+        {
+            const string path = "modded/profile2/saves/progress.save";
+            const string unrelated = "private-name/profile2/saves/progress.save";
+            var remote = new FakeSaveRemote((path, Bytes("old")), (path + ".backup", Bytes("backup")),
+                (unrelated, Bytes("private-content")), ("profile1/saves/history/123.run", Bytes("history")));
+            var service = new SaveSyncService(new AndroidLocalSaveStore(root), remote);
+            Expect((await ReconcileAsync(service)).Success, "Initial progress download failed.");
+            remote.SetFile(path, Bytes("new"));
+            Expect((await ReconcileAsync(service)).Success, "Updated progress download failed.");
+            ISaveStore game = new AndroidLocalSaveStore(root, service.NotifyLocalMutationCommitted);
+            Expect(game.ReadFile(path) == "new" && await game.ReadFileAsync(path + ".backup") == "backup",
+                "The game must receive unmodified primary and backup files.");
+            game.ReadFile(unrelated);
+            var report = Report();
+            Expect(report.Contains("local=" + Stamp("old")) && report.Contains("steam=" + Stamp("new"))
+                && report.Contains($"pull verified {path} {Stamp("new")}"),
+                "The report must distinguish same-size changes and show the verified on-disk result.");
+            Expect(report.Contains($"game read {path} {Stamp("new")}")
+                && report.Contains($"game read {path}.backup {Stamp("backup")}")
+                && !report.Contains("game write") && !report.Contains("private-") && !report.Contains("123.run"),
+                "Only gameplay reads of known progress files belong in the trace. Pulls are not gameplay writes.");
+
+            remote.FailNextUpload();
+            game.WriteFile(path, "local-secret");
+            Expect(service.FlushAutomaticPush(TimeSpan.FromSeconds(5)) && service.HasPendingLocalChanges(),
+                "The failed automatic upload must stay pending.");
+            report = Report();
+            Expect(report.Contains($"game write {path} {Stamp("local-secret")}") && report.Contains("stage=push")
+                && !report.Contains("upload verified") && !report.Contains("local-secret"),
+                "A committed local write is not a verified upload. Save contents must stay private.");
+            Expect((await ReconcileAsync(service)).Success && Report().Contains($"upload verified {path} {Stamp("local-secret")}"),
+                "A verified retry should identify exactly which version reached Steam.");
+
+            string Report()
+            {
+                var text = new StringBuilder();
+                WithPreviewDataDirectory(root, () => LauncherDiagnostics.AppendDiagnosticReportFiles(text, root));
+                return text.ToString();
+            }
+            static string Stamp(string text) => $"{Bytes(text).Length}B sha1={Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(Bytes(text)))}";
+        }
+        finally
+        {
             Directory.Delete(root, recursive: true);
         }
     }
@@ -1739,14 +1794,14 @@ internal static class Program
             }
         }
 
-        public async Task<int> UploadBatchAsync(IReadOnlyList<SteamCloudTransport.UploadFile> files, CancellationToken cancellationToken, Action? verified = null)
+        public async Task<int> UploadBatchAsync(IReadOnlyList<SteamCloudTransport.UploadFile> files, CancellationToken cancellationToken, Action<SteamCloudTransport.UploadFile>? verified = null)
         {
             LastBatchCount = files.Count;
             var changed = 0;
             foreach (var file in files)
             {
                 if (await UploadFixtureFileAsync(file, cancellationToken)) changed++;
-                verified?.Invoke();
+                verified?.Invoke(file);
             }
             return changed;
         }

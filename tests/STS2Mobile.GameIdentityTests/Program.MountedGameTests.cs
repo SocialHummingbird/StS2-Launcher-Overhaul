@@ -106,7 +106,7 @@ internal static partial class Program
             return Finish.Task.WaitAsync(token);
         }
         public Task DownloadBatchAsync(IReadOnlyList<SteamCloudTransport.RemoteFile> files, Func<SteamCloudTransport.RemoteFile, byte[], CancellationToken, Task> receive, CancellationToken token) => throw Unexpected();
-        public Task<int> UploadBatchAsync(IReadOnlyList<SteamCloudTransport.UploadFile> files, CancellationToken token, Action? verified = null) => throw Unexpected();
+        public Task<int> UploadBatchAsync(IReadOnlyList<SteamCloudTransport.UploadFile> files, CancellationToken token, Action<SteamCloudTransport.UploadFile>? verified = null) => throw Unexpected();
         public Task DeleteAsync(string path, CancellationToken token) => throw Unexpected();
         private Exception Unexpected() { Calls++; return new InvalidOperationException("Unexpected save transfer"); }
         public void Dispose() { }

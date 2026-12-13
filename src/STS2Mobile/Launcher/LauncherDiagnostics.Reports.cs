@@ -167,11 +167,24 @@ internal static partial class LauncherDiagnostics
 
     internal static void AppendDiagnosticReportFiles(StringBuilder sb, string dataDir)
     {
+        AppendSaveDiagnostics(sb, dataDir);
         foreach (var file in DiagnosticReportFiles(dataDir))
             file.AppendSummary(sb, inlineContentLimit: 4096);
         GamePck(dataDir).AppendSummary(sb, inlineContentLimit: 0);
         foreach (var directory in DiagnosticReportDirectories(dataDir))
             AppendDirectoryListing(sb, directory);
+    }
+
+    private static void AppendSaveDiagnostics(StringBuilder sb, string dataDir)
+    {
+        var path = SaveDiagnostics.LogPath(dataDir);
+        sb.AppendLine("Save diagnostics (UTC)");
+        foreach (var file in new[] { path + ".previous", path })
+        {
+            var read = ReadFileText(file, SaveDiagnostics.MaxBytes + 2048);
+            if (read.HasContent()) sb.Append(read.ContentText());
+            else if (file == path) read.AppendStatus(sb);
+        }
     }
 
     private static IEnumerable<DiagnosticFile> DiagnosticReportFiles(string dataDir)

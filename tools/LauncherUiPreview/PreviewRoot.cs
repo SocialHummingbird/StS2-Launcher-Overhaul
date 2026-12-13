@@ -213,6 +213,8 @@ public partial class PreviewRoot : Control
         var view = new LauncherView(previewRoot, profile);
         _previewView = view;
         _previewRoot = previewRoot;
+        if (ReadBool("interaction-test", false))
+            LauncherUiInteractionTest.AssertSupportBeforeSignIn(view, previewRoot);
         ApplyFixture(view, Read("fixture", "ready"));
         view.SelectDestination(ReadDestination(Read("destination", "home")));
         GD.Print($"PREVIEW_PROFILE={profile}");

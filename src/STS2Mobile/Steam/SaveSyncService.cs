@@ -407,6 +407,8 @@ internal sealed partial class SaveSyncService
 
         if (!QueueAutomaticPush(path))
         {
+            if (Array.IndexOf(SaveDiagnostics.ProgressPaths, path) >= 0)
+                SaveDiagnostics.Record(_local.RootPath, $"upload paused {path}");
             PatchHelper.Log(
                 $"[Cloud] Local commit marked dirty; automatic Push paused: {path}"
             );
@@ -640,6 +642,7 @@ internal sealed partial class SaveSyncService
                 request,
                 overwriteConfirmed
             );
+            RecordProgressComparison(local, remote, decision, localWritesAreStopped);
 
             if (decision.Outcome == SyncOutcome.Conflict)
             {
@@ -800,6 +803,7 @@ internal sealed partial class SaveSyncService
         }
         catch (LocalSnapshotChangedException ex)
         {
+            SaveDiagnostics.Record(_local.RootPath, $"sync interrupted stage={stage} local snapshot changed");
             if (!localWritesAreStopped)
                 return await RetryAfterLocalSnapshotChangeAsync(ex.Message)
                     .ConfigureAwait(false);
@@ -814,6 +818,7 @@ internal sealed partial class SaveSyncService
         catch (Exception ex)
         {
             ResetTransport();
+            SaveDiagnostics.Record(_local.RootPath, $"sync failed stage={stage} error={FailureDetails(ex)}");
             PatchHelper.Log(
                 $"[Cloud] Save synchronization failed: request={request} stage={stage} error={FailureDetails(ex)}"
             );
@@ -828,6 +833,23 @@ internal sealed partial class SaveSyncService
             ApplyPendingCredentials();
             _syncLock.Release();
         }
+    }
+
+    private void RecordProgressComparison(
+        CapturedSaveSet local, CapturedSaveSet remote, SyncDecision decision, bool localWritesAreStopped)
+    {
+        var details = new StringBuilder();
+        foreach (var path in SaveDiagnostics.ProgressPaths)
+        {
+            local.Files.TryGetValue(path, out var device);
+            remote.Files.TryGetValue(path, out var steam);
+            if (device == null && steam == null) continue;
+            details.Append($"\n  {path} local={SaveDiagnostics.Describe(device?.Entry)} steam={SaveDiagnostics.Describe(steam?.Entry)}");
+        }
+        var source = localWritesAreStopped ? "launcher" : "gameplay";
+        SaveDiagnostics.Record(_local.RootPath,
+            $"sync {source} decision={decision.Outcome} prompt={decision.Prompt}" +
+            (details.Length > 0 ? details.ToString() : " progress=missing"));
     }
 
     internal static SyncDecision Decide(
@@ -1015,6 +1037,13 @@ internal sealed partial class SaveSyncService
                 CancellationToken.None
             ).ConfigureAwait(false);
             localMutationStarted = false;
+            foreach (var path in SaveDiagnostics.ProgressPaths)
+            {
+                if (verifiedLocal.Files.TryGetValue(path, out var saved))
+                    SaveDiagnostics.Record(_local.RootPath, $"pull verified {path} {SaveDiagnostics.Describe(saved.Entry)}");
+                else if (local.Files.ContainsKey(path))
+                    SaveDiagnostics.Record(_local.RootPath, $"pull verified {path} missing");
+            }
             PatchHelper.Log("[Cloud] Pull apply completed");
             return changed;
         }
@@ -1219,7 +1248,12 @@ internal sealed partial class SaveSyncService
         }
 
         var upload = new TransferProgress(_progress, "Uploading saves", uploads.Count);
-        var changed = uploads.Count == 0 ? 0 : await transport.UploadBatchAsync(uploads, cancellationToken, () => upload.Advance())
+        var changed = uploads.Count == 0 ? 0 : await transport.UploadBatchAsync(uploads, cancellationToken, file =>
+        {
+            if (Array.IndexOf(SaveDiagnostics.ProgressPaths, file.Path) >= 0)
+                SaveDiagnostics.Record(_local.RootPath, $"upload verified {file.Path} {SaveDiagnostics.Describe(local.Files[file.Path].Entry)}");
+            upload.Advance();
+        })
             .ConfigureAwait(false);
 
         foreach (var remotePath in remote.Files.Keys)
@@ -1932,6 +1966,7 @@ internal sealed partial class SaveSyncService
 
     private SyncResult Canceled()
     {
+        SaveDiagnostics.Record(_local.RootPath, "sync canceled");
         Volatile.Write(ref _automaticPushAllowed, 0);
         return new(
             SyncOutcome.Conflict,

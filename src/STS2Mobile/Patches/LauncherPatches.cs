@@ -58,6 +58,32 @@ internal static class LauncherPatches
                 postfix: PatchHelper.Method(typeof(LauncherPatches), nameof(NormalizeUserDataPath)));
     }
 
+    internal static void ApplySaveDiagnostics(Harmony harmony)
+    {
+        PatchHelper.Patch(harmony, typeof(SaveManager), nameof(SaveManager.InitProgressData),
+            prefix: PatchHelper.Method(typeof(LauncherPatches), nameof(BeforeProgressLoad)),
+            postfix: PatchHelper.Method(typeof(LauncherPatches), nameof(AfterProgressLoad)));
+    }
+
+    private static void BeforeProgressLoad() => SaveDiagnostics.LastProgressRead = null;
+
+    private static void AfterProgressLoad(SaveManager __instance, ReadSaveResult<SerializableProgress> __result)
+    {
+        try
+        {
+            var mode = UserDataPathProvider.IsRunningModded ? "modded" : "vanilla";
+            var source = __result.Success && __result.SaveData != null
+                ? SaveDiagnostics.LastProgressRead ?? "unobserved"
+                : "none";
+            SaveDiagnostics.Record(Godot.OS.GetUserDataDir(),
+                $"game load profile={__instance.CurrentProfileId} mode={mode} status={__result.Status} source={source}");
+        }
+        catch (Exception ex)
+        {
+            PatchHelper.Log($"[Save] Progress load diagnostics unavailable: {ex.GetType().Name}");
+        }
+    }
+
     private static bool GameStartupWrapper(object __instance, ref Task __result)
     {
         __result = LauncherStartupFlow.RunAsync(__instance);

@@ -45,7 +45,9 @@ Run the focused save and launch probe:
 .\scripts\test-local-gameplay-save-safety.ps1
 ```
 
-The fifteen scenarios cover saves, sync ordering, partial upload-batch recovery, gameplay writes and credential refresh during a batch, mod and version selection, and startup. They use a simulated remote service; test real Steam Cloud transfers separately.
+The probe covers saves, sync ordering, partial upload-batch recovery, gameplay writes and credential refresh during a batch, mod and version selection, and startup. It uses a simulated remote service. Test real Steam Cloud transfers separately.
+
+For stale progress, create a support report after reproducing the issue. In **Save diagnostics (UTC)**, compare the byte counts and SHA-1 checksums for the same profile before sync, after a verified pull, on the game's read and after a gameplay write. The load result identifies the active profile, vanilla or modded mode and whether the game accepted a backup. An upload verification identifies the specific file that Steam confirmed. The trace excludes run history, save contents and account details. Review the rest of the report before sharing it.
 
 Run the managed regression suite:
 
