@@ -244,17 +244,23 @@ internal sealed partial class SteamCloudTransport : ISaveRemote
         ).ConfigureAwait(false);
     }
 
+    private sealed class CloudDownloadAppMismatchException()
+        : InvalidOperationException("Steam returned download metadata for a different app.");
+
+    private sealed class CloudDownloadHostMissingException()
+        : InvalidOperationException("Steam omitted the download host for a nonempty file.");
+
     private async Task<byte[]> ReadDownloadBodyAsync(string path, CCloud_ClientFileDownload_Response result, CancellationToken cancellationToken, long? expectedRawSize = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (result.appid != SteamGameApp.AppId)
-            throw new InvalidOperationException($"Cloud download failed for {path}");
+            throw new CloudDownloadAppMismatchException();
         if (string.IsNullOrWhiteSpace(result.url_host))
         {
             if (result.file_size == 0 && result.raw_file_size == 0)
                 return Array.Empty<byte>();
 
-            throw new InvalidOperationException($"Cloud download failed for {path}");
+            throw new CloudDownloadHostMissingException();
         }
 
         using var request = CreateHttpRequest(

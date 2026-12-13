@@ -18,7 +18,8 @@ namespace STS2Mobile.Steam;
 // automatic or manual caller invokes the same manifest-based SyncAsync method.
 internal sealed class SaveSyncService
 {
-    private const int MaxSaveFiles = 1000;
+    // Match Slay the Spire 2's Steam Cloud file quota, including run history.
+    private const int MaxSaveFiles = 10_000;
     private const int MaxDirectoryDepth = 8;
     internal const string StateFileName = "sync-state.json";
     internal const string StatusFileName = "sync-status.json";
@@ -166,6 +167,9 @@ internal sealed class SaveSyncService
 
     private sealed class LocalSnapshotChangedException(string message)
         : Exception(message);
+
+    private sealed class SaveFileLimitExceededException()
+        : InvalidOperationException($"Save file count exceeds {MaxSaveFiles}");
 
     private static readonly object ActiveLock = new();
     private static SaveSyncService _active;
@@ -1333,9 +1337,7 @@ internal sealed class SaveSyncService
             if (!TryGetManagedSavePath(remote.Path, out var path))
                 continue;
             if (!files.ContainsKey(path) && files.Count == MaxSaveFiles)
-                throw new InvalidOperationException(
-                    $"Save file count exceeds {MaxSaveFiles}"
-                );
+                throw new SaveFileLimitExceededException();
             var hash = NormalizeRemoteHash(remote.ContentHash);
             byte[] bytes = null;
             var size = remote.Size;
@@ -1560,9 +1562,7 @@ internal sealed class SaveSyncService
                 continue;
 
             if (!paths.Contains(canonical) && paths.Count == MaxSaveFiles)
-                throw new InvalidOperationException(
-                    $"Save file count exceeds {MaxSaveFiles}"
-                );
+                throw new SaveFileLimitExceededException();
             paths.Add(canonical);
         }
 
@@ -2061,6 +2061,9 @@ internal sealed class SaveSyncService
             details.Append(error.GetType().Name);
             switch (error)
             {
+                case SaveFileLimitExceededException:
+                    details.Append($" limit={MaxSaveFiles}");
+                    break;
                 case SteamLogonFailedException login:
                     details.Append($" steam={login.Result}");
                     break;
