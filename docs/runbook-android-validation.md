@@ -10,7 +10,7 @@ The exact `v0.2.429-issue38-arm64-rc4` device result is recorded below. Older de
 2. Build `src/STS2Mobile/STS2Mobile.csproj` in Release configuration.
 3. Run `scripts/test-local-gameplay-save-safety.ps1`.
 4. Run `tests/STS2Mobile.GameIdentityTests` in Release configuration.
-5. Run `gradle -p android testMonoReleaseUnitTest --rerun-tasks` with Gradle 8.14.3 on `PATH`.
+5. Run `.\android\gradlew.bat -p android testMonoReleaseUnitTest lintMonoRelease --warning-mode fail` with JDK 17.
 6. Run `scripts/test-launcher-ui-preview.ps1` with the explicit local fixture
    paths shown in
    [Focused development commands](steam-version-selection-tooling.md#launcher-navigation-and-mod-loading).

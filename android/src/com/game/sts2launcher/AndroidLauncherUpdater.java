@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.core.content.FileProvider;
+import androidx.core.content.pm.PackageInfoCompat;
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -53,7 +54,8 @@ final class AndroidLauncherUpdater {
                 String json = new String(read(API, 2 * 1024 * 1024), StandardCharsets.UTF_8);
                 PackageInfo installedInfo = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
                 String installed = installedInfo.versionName;
-                LauncherAppRelease release = LauncherAppRelease.parse(json, activity.getPackageName(), versionCode(installedInfo),
+                LauncherAppRelease release = LauncherAppRelease.parse(json, activity.getPackageName(),
+                    PackageInfoCompat.getLongVersionCode(installedInfo),
                     Build.SUPPORTED_ABIS, url -> read(url, LauncherAppRelease.MAX_METADATA_BYTES));
                 deliver(() -> {
                     dismiss();
@@ -139,19 +141,22 @@ final class AndroidLauncherUpdater {
 
     private long validateApk(File apk) throws Exception {
         PackageManager pm = activity.getPackageManager();
+        // API 24–27 only expose the installed and archived APK signers through GET_SIGNATURES.
+        @SuppressWarnings("deprecation")
         int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
         PackageInfo current = pm.getPackageInfo(activity.getPackageName(), flags);
         PackageInfo target = pm.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
         if (target == null || !activity.getPackageName().equals(target.packageName))
             throw new IOException("This APK is for a different app package. Your installed app has not been changed.");
-        if (versionCode(target) <= versionCode(current))
+        long targetVersion = PackageInfoCompat.getLongVersionCode(target);
+        if (targetVersion <= PackageInfoCompat.getLongVersionCode(current))
             throw new IOException("This APK is not newer than the installed app.");
         if (target.applicationInfo == null || target.applicationInfo.minSdkVersion > Build.VERSION.SDK_INT)
             throw new IOException("This release requires a newer Android version.");
         if (!signers(signatures(current)).equals(signers(signatures(target))))
             throw new IOException("This APK's signing certificate does not match your installed app. Do not uninstall or clear app data to update.");
         LauncherAppRelease.requireSupportedAbi(apk, Build.SUPPORTED_ABIS);
-        return versionCode(target);
+        return targetVersion;
     }
 
     private void install() {
@@ -221,9 +226,7 @@ final class AndroidLauncherUpdater {
             new AlertDialog.Builder(activity).setTitle(title).setMessage(message).setPositiveButton("OK", null).show();
     }
     private static String readable(Exception ex) { return ex.getMessage() == null ? "Please try again when you have an internet connection." : ex.getMessage(); }
-    private static long versionCode(PackageInfo info) {
-        return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
-    }
+    @SuppressWarnings("deprecation") // PackageInfo.signatures is required before API 28.
     private static Signature[] signatures(PackageInfo info) {
         return Build.VERSION.SDK_INT >= 28
             ? info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners()

@@ -2,7 +2,21 @@
 
 Updated December 13, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.449
+## Current release v0.2.450
+
+[Release notes](release-notes/v0.2.450.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.450/StS2Launcher-v0.2.450-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.450/StS2Launcher-v0.2.450-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Android build | All 64 JVM tests passed and lint found no issues. Both checks passed on GitHub for the [release source](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/actions/runs/49116799620). The launcher and startup harness built without Gradle deprecation warnings. |
+| Android 7.0 | On an API 24 emulator, the production APK validator accepted a same-signer test upgrade and rejected a same-version package and a package signed by a different key. |
+| Samsung SM-F711B | On Android 15 the keyboard opened and closed with `adjustResize` preserved. Test build `449000` installed in place, detected public build `449001` and downloaded and verified it. The test stopped at the permission prompt. |
+| Regression checks | All 293 managed tests and 16 local save and startup scenarios passed. |
+| Release package | Build `450001` passed APK contents, crypto and upgrade compatibility checks against builds `449001` and `449000`. The managed assembly matched the tested one. |
+
+The Fold ran the test build from the same source commit as the release. The test did not grant installation permissions or complete a public APK installation through the updater. Steam login and gameplay were outside these checks.
+
+## Previous release v0.2.449
 
 [Release notes](release-notes/v0.2.449.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.449/StS2Launcher-v0.2.449-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.449/StS2Launcher-v0.2.449-arm64-v8a.apk.sha256).
 

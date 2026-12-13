@@ -6,9 +6,9 @@ These instructions are for working on the launcher source. For installation, see
 
 The Windows build uses PowerShell 7, Git for Windows (including `sh.exe`), the .NET 9 SDK, and Python 3.12.10. The Harmony helper obtains its separate .NET 10.0.100 SDK when needed.
 
-For Android checks and APK builds, install JDK 17, Gradle 8.14.3, and the SDK components in [android/config.gradle](../android/config.gradle): Android SDK 35, build-tools 35.0.0, and NDK 28.1.13356709. Set `JAVA_HOME` and `ANDROID_HOME`, and put Gradle on `PATH`. The commands below use installed Gradle because `android/gradlew.bat` is not tracked in this repository.
+For Android checks and APK builds, install JDK 17 and the SDK components listed in [android/config.gradle](../android/config.gradle). Use Android SDK 35, build-tools 35.0.0 and NDK 28.1.13356709. Set `JAVA_HOME` and `ANDROID_HOME`. The checked-in wrapper downloads Gradle 8.14.3 and verifies the distribution checksum.
 
-Several required inputs are excluded from Git and must be supplied separately:
+The [Android checks](#android-checks) run from a clean checkout. Managed builds and signed APKs also require local inputs excluded from Git.
 
 - Original game publish files under `upstream/godot-export/.godot/mono/publish/arm64/`, including `sts2.dll` and the matching `GodotSharp.dll`.
 - The matching Android .NET 9.0.7 BCL already staged under `android/assets/dotnet_bcl/`. In particular, `System.Private.CoreLib.dll` must have the exact version and SHA-256 pinned in [patches/mono/runtime.json](../patches/mono/runtime.json). The Mono helper checks that file before building; it does not populate the BCL directory.
@@ -112,11 +112,15 @@ while checking that reflection visibility remains unchanged.
 Its result is written to `artifacts/android-mod-runtime-contract.log`. These
 runtime checks do not establish game startup or any mod's in-game effect.
 
-Run the Android/JVM suite with the configured JDK 17 and Android SDK:
+### Android checks
+
+[GitHub Actions](../.github/workflows/android-checks.yml) runs **Android lint** and **Android JVM tests** on pull requests to `main` and on pushes to `main`. These jobs use the published Godot Android library when the local release AAR is absent. They require no game files or signing keys.
 
 ```powershell
-gradle -p android testMonoReleaseUnitTest --rerun-tasks
+.\android\gradlew.bat -p android lintMonoRelease testMonoReleaseUnitTest --warning-mode fail
 ```
+
+On Linux use `./android/gradlew` with the same arguments. Keep dependency verification enabled. When changing the plugin or its dependencies, review the hashes in [verification-metadata.xml](../android/gradle/verification-metadata.xml), including AAPT2 for both Windows and Linux.
 
 If generated outputs contain unavailable OneDrive placeholders, a task-local Gradle init script can direct outputs to a local cache. Keep it outside production build dependencies; source, inputs and signing stay unchanged.
 
@@ -164,7 +168,6 @@ After supplying the [prerequisites](#prerequisites), use the build wrapper so th
 .\scripts\build-android-local.ps1 `
   -VersionName "<unique-version>" -VersionCode <higher-version-code> -Abi arm64-v8a `
   -AndroidHome $env:ANDROID_HOME -JavaHome $env:JAVA_HOME `
-  -GradlePath (Get-Command gradle.bat).Source `
   -KeystorePath "<existing-keystore>" -KeystoreAlias "<alias>" -KeystorePassword "<password>"
 ```
 

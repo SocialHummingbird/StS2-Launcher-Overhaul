@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-13 - v0.2.450 Android updater and keyboard maintenance
+
+- Use AndroidX to read build numbers consistently in the updater and recovery screen. Keep signer checks on Android 7 and 8.
+- Preserve the keyboard adjustment mode configured by the app.
+- Run Android lint and JVM tests on pull requests with the same Gradle wrapper used for local builds. See the [release notes](docs/release-notes/v0.2.450.md).
+
 ## 2026-12-13 - v0.2.449 Resumable Steam Cloud sync and faster shader warmup
 
 - Download up to three Steam Cloud files at once and reuse verified downloads when retrying an interrupted sync.

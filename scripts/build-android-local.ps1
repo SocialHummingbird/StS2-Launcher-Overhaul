@@ -4,7 +4,7 @@ param(
     [string]$PackageName = "com.sts2launcher.overhaul.fork.local",
     [string]$AndroidHome = "$(Join-Path $env:USERPROFILE '.w40k-android-toolchain\android-sdk')",
     [string]$JavaHome = "$(Join-Path $env:USERPROFILE '.w40k-android-toolchain\jdk-17')",
-    [string]$GradlePath = "$(Join-Path $env:USERPROFILE '.gradle\wrapper\dists\gradle-8.14.3-all\10utluxaxniiv4wxiphsi49nj\gradle-8.14.3\bin\gradle.bat')",
+    [string]$GradlePath = (Join-Path $PSScriptRoot '..\android\gradlew.bat'),
     [string]$KeystorePath = "tmp\localtest.keystore",
     [string]$KeystorePassword = "android",
     [string]$KeystoreAlias = "androiddebugkey",

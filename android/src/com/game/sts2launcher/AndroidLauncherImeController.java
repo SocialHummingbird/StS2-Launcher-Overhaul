@@ -183,9 +183,6 @@ final class AndroidLauncherImeController {
 			(attributes.softInputMode
 				& ~WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE)
 			| state;
-		if ((softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST) == 0) {
-			softInputMode |= WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
-		}
 		window.setSoftInputMode(softInputMode);
 		if (!suppress) {
 			logger.record("launcher ime allowed", "reason=" + reason);

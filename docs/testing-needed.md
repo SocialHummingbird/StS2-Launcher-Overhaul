@@ -6,13 +6,13 @@ Use the smallest test that exercises the affected behavior. Do not turn desktop,
 
 ## Required local checks
 
-Supply the [development prerequisites and staged runtimes](development.md#prerequisites) first. The JVM command uses Gradle 8.14.3 on `PATH`.
+Supply the [development prerequisites and staged runtimes](development.md#prerequisites) first. The [Android checks](development.md#android-checks) can also run independently from a clean checkout.
 
 ```powershell
 dotnet build src\STS2Mobile\STS2Mobile.csproj -c Release
 .\scripts\test-local-gameplay-save-safety.ps1
 dotnet run --project tests\STS2Mobile.GameIdentityTests\STS2Mobile.GameIdentityTests.csproj -c Release
-gradle -p android testMonoReleaseUnitTest --rerun-tasks
+.\android\gradlew.bat -p android testMonoReleaseUnitTest lintMonoRelease --warning-mode fail
 ```
 
 Run `scripts/test-launcher-ui-preview.ps1` with the explicit importer, base-game PCK, and managed-runtime paths in [Focused development commands](steam-version-selection-tooling.md#launcher-navigation-and-mod-loading) when launcher or mod behavior changes.

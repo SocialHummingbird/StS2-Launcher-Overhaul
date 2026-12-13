@@ -27,7 +27,7 @@ Supply the [development prerequisites and staged runtimes](development.md#prereq
 dotnet build src\STS2Mobile\STS2Mobile.csproj -c Release
 .\scripts\test-local-gameplay-save-safety.ps1
 dotnet run --project tests\STS2Mobile.GameIdentityTests\STS2Mobile.GameIdentityTests.csproj -c Release
-gradle -p android testMonoReleaseUnitTest --rerun-tasks
+.\android\gradlew.bat -p android testMonoReleaseUnitTest lintMonoRelease --warning-mode fail
 ```
 
 Run the launcher/mod test with the explicit fixture paths in [Focused development commands](steam-version-selection-tooling.md#launcher-navigation-and-mod-loading).

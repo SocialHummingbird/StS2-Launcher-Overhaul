@@ -1,4 +1,6 @@
 pluginManagement {
+    apply from: '../../android/config.gradle'
+    plugins { id 'com.android.application' version versions.androidGradlePlugin }
     repositories { google(); mavenCentral(); gradlePluginPortal() }
 }
 dependencyResolutionManagement {
