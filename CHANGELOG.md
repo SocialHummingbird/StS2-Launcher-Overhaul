@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-14 - v0.2.452 Choose mods before starting a modded game
+
+- Show **Choose mods** on Home when Modded is selected with no mods enabled. Tapping it opens the Mods screen.
+- Check for an empty mod selection before launch, including restored launches and Safe Start. Vanilla and modded saves remain separate. See the [release notes](docs/release-notes/v0.2.452.md).
+
 ## 2026-12-13 - v0.2.451 Steam Cloud save diagnostics
 
 - Show which progress file the game loads, including profile, vanilla or modded mode and backup use. Support reports now include file sizes and checksums for comparing game reads and writes with Steam Cloud transfers.
