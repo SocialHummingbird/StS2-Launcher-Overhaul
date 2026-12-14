@@ -82,7 +82,7 @@ internal sealed partial class ActionSection : VBoxContainer
     private bool _workshopButtonsDisabled;
     private bool _powerVrCompatibilityRequired;
     private LauncherDestination _destination;
-    private string _contextualPlayLabel = "Play Vanilla";
+    private LauncherModsPresentation _modsPresentation;
     private string _homeSaveNamespace = "Vanilla saves";
     private string _homeSyncState = "Not synced yet";
     private string _gameBranch = SteamGameBranch.Public;
@@ -288,7 +288,7 @@ internal sealed partial class ActionSection : VBoxContainer
         var retryButton = AddHiddenButton(this, "Try Again", scale, LauncherSectionMetrics.PrimaryButtonFontSize, LauncherSectionMetrics.PrimaryButtonHeight, () => RetryPressed?.Invoke());
         LauncherButtonStyles.ApplyPrimaryAction(retryButton, scale);
         SetCompactActionButtonText(retryButton, retryButton.Text);
-        var launchButton = AddPrimaryHiddenButton(this, "Play", scale, () => LaunchPressed?.Invoke());
+        var launchButton = AddPrimaryHiddenButton(this, "Play", scale, OnPlayPressed);
         launchButton.Name = "Play";
         launchButton.AccessibilityName = "Play";
         LauncherButtonStyles.ApplyPrimaryAction(launchButton, scale);

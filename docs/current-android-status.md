@@ -1,8 +1,20 @@
 # Android testing status
 
-Updated December 13, 2026. This page separates local validation from physical-device and live-service results.
+Updated December 14, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.451
+## Current release v0.2.452
+
+[Release notes](release-notes/v0.2.452.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.452/StS2Launcher-v0.2.452-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.452/StS2Launcher-v0.2.452-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Android | Lint found no issues. All 64 JVM tests passed. Both checks also passed on GitHub for the [release source](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/actions/runs/49379883129). |
+| Saves and startup | All 293 managed tests and 17 local scenarios passed. Sync scenarios used a simulated remote service. |
+| Launcher | Phone and tablet interaction checks passed. The desktop preview passed the vanilla, disabled and active mod checks. Godot reported resource leaks on exit with the mod active. |
+| Samsung SM-F711B | In an isolated build, **Choose mods** opened Mods, an empty modded launch was blocked and Vanilla remained available. With disposable saves, abandoning standard runs increased losses after reload. Daily and custom runs left losses unchanged. The reporter's PC mode and live progress in [#53](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/issues/53) still need confirmation. |
+| Release package | Build `452001` passed APK contents, crypto and upgrade compatibility checks against `451001`. The packaged launcher assembly matched both managed test builds. |
+
+## Previous release v0.2.451
 
 [Release notes](release-notes/v0.2.451.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.451/StS2Launcher-v0.2.451-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.451/StS2Launcher-v0.2.451-arm64-v8a.apk.sha256).
 

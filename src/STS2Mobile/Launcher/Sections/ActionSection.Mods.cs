@@ -51,24 +51,34 @@ internal sealed partial class ActionSection
     {
         if (presentation == null)
             return;
+        _modsPresentation = presentation;
         var moddedMode = presentation.Mode == LauncherModPlayMode.Modded;
         var enabledModCount = presentation.EnabledCount == 1 ? "1 mod" : $"{presentation.EnabledCount} mods";
         var saveSummary = presentation.SaveNamespaceLabel is "Modded saves" or "Vanilla saves"
             ? "Uses " + presentation.SaveNamespaceLabel : presentation.SaveNamespaceLabel;
-        _modsLaunchSummaryLabel.Text = moddedMode ? $"{saveSummary} \u00B7 {enabledModCount} enabled" : saveSummary;
+        _modsLaunchSummaryLabel.Text = presentation.NeedsModSelection ? LauncherModSelectionState.NoModsSelectedMessage
+            : moddedMode ? $"{saveSummary} \u00B7 {enabledModCount} enabled" : saveSummary;
+        _homeSaveNamespace = PresentationText(presentation.SaveNamespaceLabel, moddedMode
+            ? LauncherModsPresentationState.PendingSaveNamespaceLabel : "Vanilla saves");
         RefreshModModeButtons(moddedMode);
         UpdateDashboardMods(presentation);
-        _homeSaveNamespace = PresentationText(presentation.SaveNamespaceLabel, moddedMode && presentation.EnabledCount > 0
-            ? LauncherModsPresentationState.PendingSaveNamespaceLabel : "Vanilla saves");
-        _contextualPlayLabel = moddedMode ? "Play Modded" : "Play Vanilla";
         ApplyContextualPlayLabel();
         RefreshModList(presentation.Mods);
         UpdateBranchHelpText();
     }
 
+    private void OnPlayPressed()
+    {
+        if (_modsPresentation?.NeedsModSelection == true)
+            HomeDestinationPressed?.Invoke(LauncherDestination.Mods);
+        else
+            LaunchPressed?.Invoke();
+    }
+
     private void ApplyContextualPlayLabel()
     {
-        SetCompactActionButtonText(_launchButton, _contextualPlayLabel);
+        SetCompactActionButtonText(_launchButton, _modsPresentation?.NeedsModSelection == true ? "Choose mods"
+            : _modsPresentation?.Mode == LauncherModPlayMode.Modded ? "Play Modded" : "Play Vanilla");
     }
 
     private void RefreshModModeButtons(bool moddedMode)

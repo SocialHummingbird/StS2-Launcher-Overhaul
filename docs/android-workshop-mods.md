@@ -28,7 +28,9 @@ An Enabled switch selects a mod for the next launch. A Loaded result describes w
 
 The game normally keeps vanilla and modded progress in separate folders. Game versions with first-time modded save copying can copy vanilla progress into a new modded save set without overwriting existing modded saves. After that initial copy, the two sets develop separately; the launcher does not keep them merged.
 
-The game decides which save set to use after loading mods. Check the save label on Home or Mods after a launch. Modded mode with no enabled mods, or with all mods skipped, can still use vanilla saves.
+If you select **Modded** without enabling any mods, Home shows **Choose mods**. Enable the mods you use on your other device or select **Vanilla** to play with vanilla saves.
+
+The game decides which save set to use after loading mods. If it skips every enabled mod, it may still use vanilla saves. Check the save label on Home or Mods after a launch.
 
 If a profile seems to disappear after changing modes, check whether you are looking at the other save set before changing anything else.
 

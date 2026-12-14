@@ -120,12 +120,12 @@ internal static partial class Program
             "A valid older writer without a native flag must remain truthful.");
     }
 
-    private static void ModResultsSaveLabelEmptySelectionUsesVanilla()
+    private static void ModResultsEmptySelectionRequiresMods()
     {
         var selection = new LauncherModSelectionDocument { PlayMode = LauncherModSelectionState.ModdedModeName };
         var presentation = LauncherModsPresentationState.Build(selection, Array.Empty<LauncherKnownMod>(), marker: null);
         Equal(LauncherModPlayMode.Modded, presentation.Mode, "An empty selection must preserve the requested play mode.");
-        Equal("Vanilla saves", presentation.SaveNamespaceLabel, "Zero enabled sources must show Vanilla saves before completion.");
+        Equal("No mods enabled", presentation.SaveNamespaceLabel, "An empty Modded selection must not imply a playable save set.");
     }
 
     private static void ModResultsRetainInitializationFailureAfterDiscoveredRecords()

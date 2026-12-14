@@ -76,6 +76,10 @@ internal sealed class LauncherModLaunchReadiness
             );
         }
 
+        // Restored launches and Safe Start can bypass the dashboard's Choose mods action.
+        if (resolution.Plan.Sources.IsEmpty)
+            throw new InvalidDataException(LauncherModSelectionState.NoModsSelectedMessage);
+
         return EvaluateFresh(phase, knownMods, resolution.Plan);
     }
 
