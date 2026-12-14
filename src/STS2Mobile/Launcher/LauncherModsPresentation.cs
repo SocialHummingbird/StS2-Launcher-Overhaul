@@ -20,8 +20,9 @@ internal sealed class LauncherModsPresentation
     internal LauncherModsPresentation(LauncherModPlayMode mode, string selectionFingerprint, string saveNamespaceLabel,
         IReadOnlyList<LauncherModPresentationItem> mods, int installedCount, int enabledCount, bool hasStaleLastLaunchResult)
     {
-        Mode = mode; SelectionFingerprint = selectionFingerprint; SaveNamespaceLabel = saveNamespaceLabel;
+        Mode = mode; SelectionFingerprint = selectionFingerprint;
         Mods = mods; InstalledCount = installedCount; EnabledCount = enabledCount; HasStaleLastLaunchResult = hasStaleLastLaunchResult;
+        SaveNamespaceLabel = NeedsModSelection ? "No mods enabled" : saveNamespaceLabel;
     }
     internal LauncherModPlayMode Mode { get; }
     internal string SelectionFingerprint { get; }
@@ -29,6 +30,7 @@ internal sealed class LauncherModsPresentation
     internal IReadOnlyList<LauncherModPresentationItem> Mods { get; }
     internal int InstalledCount { get; }
     internal int EnabledCount { get; }
+    internal bool NeedsModSelection => Mode == LauncherModPlayMode.Modded && EnabledCount == 0;
     internal bool HasStaleLastLaunchResult { get; }
 }
 
@@ -124,7 +126,7 @@ internal static class LauncherModsPresentationState
         var enabledCount = ordered.Count(item => item.Enabled);
         var saveNamespace = current && marker.NativeIsRunningModded.HasValue
             ? marker.NativeIsRunningModded.Value ? "Modded saves" : "Vanilla saves"
-            : !modded || enabledCount == 0 ? "Vanilla saves" : PendingSaveNamespaceLabel;
+            : modded ? PendingSaveNamespaceLabel : "Vanilla saves";
         return new(modded ? LauncherModPlayMode.Modded : LauncherModPlayMode.Vanilla, fingerprint,
             saveNamespace, ordered, ordered.Count(item => item.Installed), enabledCount, stale);
     }

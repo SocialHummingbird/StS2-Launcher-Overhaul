@@ -49,6 +49,7 @@ internal sealed class LauncherKnownMod
 
 internal static class LauncherModSelectionState
 {
+    internal const string NoModsSelectedMessage = "Enable a mod to play Modded, or choose Vanilla for vanilla saves.";
     internal const int CurrentVersion = 2;
     internal const string VanillaModeName = "vanilla";
     internal const string ModdedModeName = "modded";

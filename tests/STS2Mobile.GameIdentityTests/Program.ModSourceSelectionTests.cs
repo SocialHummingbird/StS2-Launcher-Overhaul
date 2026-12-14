@@ -188,6 +188,8 @@ internal static partial class Program
             LauncherModLaunchReadiness.Evaluate("source preparation fixture", new LauncherModSelectionDocument());
             Equal(previousCompletion, File.ReadAllText(markerPath), "Vanilla preparation must preserve the previous completed launch.");
             Throws<InvalidDataException>(() =>
+                LauncherModLaunchReadiness.Evaluate("restored modded launch with no selection", ModSourceSelection()));
+            Throws<InvalidDataException>(() =>
                 LauncherModLaunchReadiness.Evaluate("source preparation fixture", ModSourceSelection("workshop:missing")));
             Equal(previousCompletion, File.ReadAllText(markerPath), "Failed preparation must preserve the previous completed launch.");
         }

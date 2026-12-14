@@ -444,9 +444,16 @@ internal static class LauncherUiInteractionTest
         Press(root, "Modded");
         AssertPersistedSelection(LauncherModPlayMode.Modded, importerEnabled: false);
         view.SetModsPresentation(DisabledModdedPresentation());
+        view.ShowLaunchActions("Play", showUpdate: true);
+        Press(root, "Home");
+        var setup = FindUniqueVisibleNamed<Button>(root, "Play");
+        Expect(RenderedButtonText(setup) == "Choose mods", "An empty Modded selection offered to start a vanilla game.");
+        AssertVisibleLabelText(root, "HomeSaveDetail", "Synced · No mods enabled");
+        Press(root, "Choose mods");
+        Expect(events.Launch == 0, "Choosing mods launched the game with vanilla saves.");
         AssertModsPresentation(
             root,
-            "Uses Vanilla saves \u00B7 0 mods enabled",
+            "Enable a mod to play Modded, or choose Vanilla for vanilla saves.",
             LauncherModPlayMode.Modded,
             enabled: false,
             "Not run with this setup"
@@ -470,6 +477,9 @@ internal static class LauncherUiInteractionTest
         PressImporterToggle(root);
         AssertPersistedSelection(LauncherModPlayMode.Modded, importerEnabled: false);
         view.SetModsPresentation(DisabledModdedPresentation());
+        Press(root, "Home");
+        Press(root, "Choose mods");
+        Expect(events.Launch == 0, "Disabling the last mod left Play Modded active.");
         PressImporterToggle(root);
         AssertPersistedSelection(LauncherModPlayMode.Modded, importerEnabled: true);
 

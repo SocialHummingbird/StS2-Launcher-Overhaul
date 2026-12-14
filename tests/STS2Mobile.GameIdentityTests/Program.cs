@@ -112,7 +112,7 @@ internal static partial class Program
             ("mod results cold legacy uses observed configuration", ModResultsColdLegacyUsesObservedConfiguration),
             ("mod results mutable Workshop companions invalidate configuration", ModResultsMutableWorkshopCompanionsInvalidateConfiguration),
             ("mod results save label follows native flag", ModResultsSaveLabelUsesNativeFlag),
-            ("mod results save label uses Vanilla for empty selection", ModResultsSaveLabelEmptySelectionUsesVanilla),
+            ("mod results flag empty Modded selection", ModResultsEmptySelectionRequiresMods),
             ("Android save paths preserve account boundaries", AndroidSavePathsOnlyNormalizeDefaultAccount),
             ("manual mod migration preserves conflicting choice values", ManualModLegacyConflictPreservesBothChoiceValues),
             ("manual mod read-only snapshot preserves newer choices", ManualModReadOnlySnapshotPreservesNewerChoices),
