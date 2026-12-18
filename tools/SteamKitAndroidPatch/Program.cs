@@ -540,19 +540,22 @@ static bool IsCallInstruction(Instruction instruction)
 
 static void AssertReferencesHelperAssembly(ModuleDefinition targetModule, TypeDefinition helperType)
 {
-    var helperAssemblyName = helperType.Module.Assembly?.Name.Name
+    var expected = helperType.Module.Assembly?.Name
         ?? throw new InvalidOperationException("Could not resolve AndroidJavaCrypto helper assembly name");
 
-    if (
-        !targetModule.AssemblyReferences.Any(reference =>
-            string.Equals(reference.Name, helperAssemblyName, StringComparison.Ordinal)
-        )
-    )
-    {
-        throw new InvalidOperationException(
-            $"{targetModule.Name} does not reference {helperAssemblyName} after Android crypto patching"
-        );
-    }
+    // ImportReference may add a second reference. A new matching reference
+    // cannot repair an existing call bound to a different launcher version.
+    var references = targetModule.AssemblyReferences
+        .Where(reference => string.Equals(reference.Name, expected.Name, StringComparison.Ordinal))
+        .ToArray();
+    if (references.Length == 0)
+        throw new InvalidOperationException($"{targetModule.Name} does not reference {expected.Name} after Android crypto patching");
+
+    foreach (var reference in references)
+        if (!string.Equals(reference.FullName, expected.FullName, StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                $"{targetModule.Name} helper assembly identity mismatch. Expected {expected.FullName}, found {reference.FullName}."
+            );
 }
 
 static void WriteModuleOverOriginal(ModuleDefinition module, string path)
