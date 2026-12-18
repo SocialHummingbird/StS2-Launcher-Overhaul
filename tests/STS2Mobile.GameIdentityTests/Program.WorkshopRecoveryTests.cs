@@ -38,7 +38,10 @@ internal static partial class Program
         var original = File.ReadAllText(fixture.ManifestPath);
         // Deny reads while permitting replacement, reproducing the dangerous
         // distinction between an unreadable inventory and a failed save.
-        using (var locked = new FileStream(fixture.ManifestPath, FileMode.Open, FileAccess.Read, FileShare.Delete))
+        // Unix FileShare.Delete alone permits reads. An exclusive file lock
+        // still allows an atomic rename over the open inode on Unix.
+        var sharing = OperatingSystem.IsWindows() ? FileShare.Delete : FileShare.None;
+        using (var locked = new FileStream(fixture.ManifestPath, FileMode.Open, FileAccess.Read, sharing))
             Throws<IOException>(() => fixture.Stager.CleanupBeforeFirstLoad());
         Equal(original, File.ReadAllText(fixture.ManifestPath), "A read failure must not publish an empty replacement.");
         Equal("committed", File.ReadAllText(Path.Combine(installed.Directory, "mod.dll")), "A read failure cannot authorize deletion of installed files.");

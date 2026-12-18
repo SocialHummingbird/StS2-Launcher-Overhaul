@@ -28,7 +28,11 @@ internal sealed partial class LauncherController
         _view = view;
         _workshop = new LauncherWorkshopCoordinator(model, view, RefreshModsPresentation);
         _diagnostics = new LauncherDiagnosticsCoordinator(model, view);
+#if ANDROID_NATIVE_WSS
+        _versions = new LauncherVersionCoordinator(model, view, runOnMainThread);
+#else
         _versions = new LauncherVersionCoordinator(model, view);
+#endif
         _launch = new LauncherLaunchCoordinator(
             model,
             view,

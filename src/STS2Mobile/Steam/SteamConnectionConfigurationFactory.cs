@@ -7,7 +7,13 @@ namespace STS2Mobile.Steam;
 
 internal static partial class SteamConnectionConfigurationFactory
 {
+#if ANDROID_NATIVE_WSS
+    private const ProtocolTypes AndroidProtocolTypes = ProtocolTypes.WebSocket | ProtocolTypes.Tcp;
+    private const string AndroidTransport = "native WSS, encrypted TCP fallback";
+#else
     private const ProtocolTypes AndroidProtocolTypes = ProtocolTypes.Tcp;
+    private const string AndroidTransport = "TCP";
+#endif
     internal const bool SteamKitDebugLogsSanitized = true;
     internal static bool SteamKitDebugLogsOptInEnabled
         => OperatingSystem.IsAndroid()
@@ -49,11 +55,23 @@ internal static partial class SteamConnectionConfigurationFactory
     {
         // The Java bridge buffers the entire body before SteamKit receives the headers.
         SteamKit2.CDN.Client.RequestTimeout = SteamKit2.CDN.Client.ResponseBodyTimeout;
+#if ANDROID_NATIVE_WSS
+        var directory = new AndroidWssDirectory(createClient);
+        HttpClientFactory transport = purpose => purpose == HttpClientPurpose.CMWebSocket
+            ? new GodotSocketClient(directory)
+            : createClient(purpose);
+#else
+        var directory = new AndroidSteamDirectory(createClient);
+        var transport = createClient;
+#endif
         return SteamConfiguration.Create(builder => builder
             .WithProtocolTypes(AndroidProtocolTypes)
-            .WithHttpClientFactory(createClient)
+            .WithHttpClientFactory(transport)
+#if ANDROID_NATIVE_WSS
+            .WithConnectionTimeout(TimeSpan.FromSeconds(8))
+#endif
             .WithDirectoryFetch(false)
-            .WithServerListProvider(new AndroidSteamDirectory(createClient))
+            .WithServerListProvider(directory)
             .WithMachineInfoProvider(AndroidMachineInfo));
     }
 
@@ -63,7 +81,7 @@ internal static partial class SteamConnectionConfigurationFactory
             return;
 
         if (Interlocked.Exchange(ref _androidProtocolLogged, 1) == 0)
-            PatchHelper.Log("[Auth] Android Steam CM protocol configured: TCP");
+            PatchHelper.Log("[Auth] Android Steam CM protocol configured: " + AndroidTransport);
     }
 
     private static void ConfigureAndroidSteamKitDebugLogOnce()

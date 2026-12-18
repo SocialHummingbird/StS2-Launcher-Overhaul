@@ -14,6 +14,9 @@ src/patcher/bin/
 src/patcher/obj/
 src/STS2Mobile/bin/
 src/STS2Mobile/obj/
+src/SteamKit2.Android/bin/
+src/SteamKit2.Android/obj/
+*.hprof
 tools/**/bin/
 tools/**/obj/
 tests/**/bin/

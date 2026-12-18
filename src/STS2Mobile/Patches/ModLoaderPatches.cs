@@ -274,6 +274,11 @@ internal static class ModLoaderPatches
     private static bool ScriptRegistrationPrefix(Assembly __0, out bool __state)
     {
         __state = false;
+#if ANDROID_NATIVE_WSS
+        // BaseLib also registers its own scripts immediately before patching.
+        if (_current?.Prepared.Plan.Mode == LauncherModPlayMode.Modded)
+            BaseLibCharacterSelect.Observe(__0, _harmony);
+#endif
         var selected = IsSelectedScriptAssembly(__0);
         Monitor.Enter(ScriptGate);
         if (RegisteredScripts.Contains(__0)) { Monitor.Exit(ScriptGate); return false; }

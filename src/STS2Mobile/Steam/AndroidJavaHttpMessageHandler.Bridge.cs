@@ -28,10 +28,8 @@ internal sealed partial class AndroidJavaHttpMessageHandler
 
         if (purpose == HttpClientPurpose.CMWebSocket)
         {
-            // Android CM traffic is configured for TCP to avoid the Mono/Godot
-            // SslStream abort hit by System.Net.WebSockets.Client. This path is
-            // retained only as a defensive fallback if SteamKit asks for a
-            // CMWebSocket client despite the Android protocol configuration.
+            // Native Android builds route CM sockets through GodotSocketClient
+            // before reaching this ordinary HTTP factory.
             LogCmWebSocketTransportOnce();
             return new NetHttpClient()
             {

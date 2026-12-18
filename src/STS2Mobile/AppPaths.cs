@@ -8,7 +8,6 @@ namespace STS2Mobile;
 // Shared path constants for external storage directories and permission helpers.
 internal static class AppPaths
 {
-    private const string ExternalStorageRoot = "/storage/emulated/0/StS2Launcher";
     private const string AndroidFilesDirEnvironmentVariable = "STS2_ANDROID_FILES_DIR";
     internal const string LauncherPreviewDataDirEnvironmentVariable =
         "STS2_LAUNCHER_PREVIEW_DATA_DIR";
@@ -22,7 +21,18 @@ internal static class AppPaths
     private const string ModSelectionFileName = "mod_selection.json";
     private const string LastModLaunchFileName = "last_mod_launch.json";
 
-    internal const string ExternalModsDir = ExternalStorageRoot + "/Mods";
+#if ISOLATED_LAUNCHER
+    internal static string ExternalModsDir
+    {
+        get
+        {
+            var root = OperatingSystem.IsAndroid() ? AndroidGodotAppBridge.GetExternalFilesDirPath() : null;
+            return Path.Combine(string.IsNullOrWhiteSpace(root) ? AppPrivateDataDir : root, "Mods");
+        }
+    }
+#else
+    internal const string ExternalModsDir = "/storage/emulated/0/StS2Launcher/Mods";
+#endif
     internal static string AppPrivateWorkshopDownloadsDir =>
         WorkshopDownloadsDir(AppPrivateDataDir);
     internal static string AppPrivateWorkshopStagedModsDir =>

@@ -42,10 +42,14 @@ internal sealed class LauncherBranchSwitchCoordinator
         var selected = STS2Mobile.Steam.SteamGameBranch.DisplayName(branch);
         var selectedNote = STS2Mobile.Steam.SteamGameBranch.SelectorInstallSlotHelpText(branch);
         var visibleBranches = LauncherBranchCatalog.ReadVisibleBranches(_model.DataDir);
+#if ANDROID_NATIVE_WSS
+        var availableBranches = _versions.ReadGameBranchOptions();
+#else
         var availableBranches = LauncherBranchCatalog.ReadSelectableBranches(
             _model.DataDir,
             visibleBranches
         );
+#endif
         var selectedStatus = LauncherBranchCatalog.SelectedOptionStatus(branch, availableBranches);
         var selectedProblem = LauncherBranchCatalog.SelectedOptionDownloadProblem(
             branch,

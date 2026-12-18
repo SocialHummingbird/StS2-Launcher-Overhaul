@@ -37,6 +37,10 @@ internal sealed partial class ActionSection
         LauncherButtonStyles.ApplySupportAction(appUpdate, _scale);
         appUpdate.Pressed += () => CheckAppUpdatesPressed?.Invoke();
         _helpDestination.AddChild(appUpdate);
+#if ISOLATED_LAUNCHER
+        appUpdateLabel.Text = "WSS test · Launcher updates disabled";
+        appUpdate.Visible = false;
+#endif
         _helpDestination.AddChild(BuildHelpDiagnosticsGroup());
         Visible = true;
         SetDestination(LauncherDestination.Home);

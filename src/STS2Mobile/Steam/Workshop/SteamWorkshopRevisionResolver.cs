@@ -21,7 +21,7 @@ internal static class SteamWorkshopRevisionResolver
             throw new InvalidOperationException("Steam returned Workshop content for a different game");
         if (info == null || info.published_file_id != detail.publishedfileid
             || info.time_updated == 0 || info.time_updated != detail.time_updated
-            || info.revision != detail.revision)
+            || (info.revision != detail.revision && !SameCurrentDepot(detail, info)))
             throw new InvalidOperationException("Steam Workshop details and item information do not describe one coherent revision; retry preparation");
         if (info.manifest_id == ulong.MaxValue)
             throw new InvalidOperationException("Steam returned an invalid Workshop manifest id");
@@ -98,6 +98,17 @@ internal static class SteamWorkshopRevisionResolver
                 .Distinct().OrderBy(id => id).ToArray(),
         };
     }
+
+    // Steam's two APIs can label the same current depot Latest and
+    // ApprovedSnapshot. Never infer equivalence for URLs or historical builds.
+    private static bool SameCurrentDepot(PublishedFileDetails detail,
+        CPublishedFile_GetItemInfo_Response.WorkshopItemInfo info)
+        => detail.revision == EPublishedFileRevision.k_EPublishedFileRevision_Latest
+            && info.revision == EPublishedFileRevision.k_EPublishedFileRevision_ApprovedSnapshot
+            && detail.consumer_appid == SteamGameApp.AppId
+            && info.manifest_id is not (0 or ulong.MaxValue)
+            && detail.hcontent_file == info.manifest_id
+            && detail.author_snapshots.Count == 0 && info.author_snapshots.Count == 0;
 
     internal static string BranchOrderProvenance(SteamWorkshopBranchOrder branchOrder)
         => branchOrder == null ? "branch-order-unavailable"

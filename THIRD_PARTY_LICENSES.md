@@ -41,7 +41,11 @@ This project uses the following third-party libraries and tools:
 - **License**: LGPL v2.1
 - **Copyright**: (c) SteamRE Team
 - **Source**: https://github.com/SteamRE/SteamKit
-- **Android build**: Restored from NuGet, then modified by [SteamKitAndroidPatch](tools/SteamKitAndroidPatch/Program.cs) during APK assembly. The patch redirects crypto calls to the launcher's Android helper. The upstream source is linked above; the local transformation is included in this repository.
+Android builds use [SteamKit2 3.4.0](https://github.com/SteamRE/SteamKit/tree/3.4.0). The [source preparation script](scripts/stage-android-steamkit.py) checks the archive hash. The [Android project](src/SteamKit2.Android) replaces the managed WebSocket connection, omits the console authenticator and retains encrypted TCP. [SteamKitAndroidPatch](tools/SteamKitAndroidPatch/Program.cs) redirects crypto calls to the launcher’s Android helper. Desktop builds use the NuGet package.
+
+## OkHttp and Okio
+
+[OkHttp 4.12.0](https://github.com/square/okhttp/tree/parent-4.12.0) and [Okio 3.6.0](https://github.com/square/okio/tree/3.6.0) are copyright Square, Inc. and contributors. Both use the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 
 ## .NET Runtime (Mono)
 

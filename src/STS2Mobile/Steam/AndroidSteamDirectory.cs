@@ -58,7 +58,7 @@ internal sealed class AndroidSteamDirectory(HttpClientFactory createClient) : IS
         return servers;
     }
 
-    private static async Task<KeyValue> QueryAsync(HttpClient client, string path)
+    internal static async Task<KeyValue> QueryAsync(HttpClient client, string path)
     {
         using var response = await client.GetAsync("ISteamDirectory/" + path, HttpCompletionOption.ResponseHeadersRead)
             .ConfigureAwait(false);

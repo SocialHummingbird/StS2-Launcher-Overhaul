@@ -138,7 +138,7 @@ internal sealed partial class AndroidJavaHttpMessageHandler : HttpMessageHandler
         )
             throw new NotSupportedException(
                 "Android Java HTTP bridge cannot handle WebSocket CM requests; "
-                    + "Android Steam CM must use TCP to avoid managed WebSocket TLS."
+                    + "use the native WebSocket bridge or encrypted TCP."
             );
     }
 

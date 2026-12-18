@@ -72,7 +72,9 @@ Write-Host "Building and staging pinned Android Harmony runtime..."
 & (Join-Path $PSScriptRoot "build-android-harmony.ps1") -Stage | Out-Host
 
 Write-Host "Publishing STS2Mobile..."
-$managedPublishArgs = @("publish", $projectPath, "-c", "Release")
+python (Join-Path $PSScriptRoot "stage-android-steamkit.py")
+if ($LASTEXITCODE -ne 0) { throw "SteamKit2 Android source staging failed." }
+$managedPublishArgs = @("publish", $projectPath, "-c", "Release", "-p:AndroidNativeWss=true")
 if ($ManagedPublishTargets) {
     $managedPublishArgs += "-p:CustomAfterMicrosoftCommonTargets=$((Resolve-Path -LiteralPath $ManagedPublishTargets).Path)"
 }

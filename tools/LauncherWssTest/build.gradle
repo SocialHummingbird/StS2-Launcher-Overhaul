@@ -1,0 +1,54 @@
+plugins { id 'com.android.application' }
+android {
+    namespace = 'com.game.sts2launcher'
+    compileSdk = 35
+    defaultConfig {
+        applicationId = 'com.sts2launcher.overhaul.wsstrial'
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 452104
+        versionName = '0.2.452-wss-test.4'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    flavorDimensions 'edition'
+    productFlavors { mono { dimension 'edition' } }
+    buildFeatures { buildConfig = true }
+    lint { lintConfig = file('../../android/lint.xml') }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release {
+            debuggable = false
+            minifyEnabled = false
+            signingConfig = signingConfigs.debug
+        }
+    }
+    sourceSets {
+        test.java.srcDirs = ['tests', '../../android/tests']
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['../../android/src', 'java']
+            java.exclude '**/AndroidLauncherUpdater.java'
+            res.srcDirs = ['../../android/res', 'res']
+            assets.srcDirs = ['.stage/assets']
+            jniLibs.srcDirs = ['.stage/lib']
+        }
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += ['**/*.so']
+        }
+    }
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
+    implementation files('.stage/godot.aar')
+    implementation 'androidx.fragment:fragment:1.8.6'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.1.20'
+}
