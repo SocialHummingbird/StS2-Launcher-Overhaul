@@ -408,9 +408,15 @@ static void PatchWebSocketClientCrypto(string webSocketClientPath, TypeDefinitio
     AssertNoForbiddenWebSocketClientCryptoCallsites(webSocketClient);
     AssertPatchedHelperCallsites(webSocketClient, cryptoPatchRules, cryptoPatchCounts);
     if (Sum(cryptoPatchCounts, "sha1TryHashData") > 0)
+    {
         AssertReferencesHelperAssembly(webSocketClient, helperType);
-
-    WriteModuleOverOriginal(webSocketClient, webSocketClientPath);
+        WriteModuleOverOriginal(webSocketClient, webSocketClientPath);
+    }
+    else
+    {
+        // Re-serializing an already patched runtime can change its pinned bytes.
+        webSocketClient.Dispose();
+    }
     Console.WriteLine(FormatWebSocketClientCryptoPatchSummary(cryptoPatchCounts));
 }
 
