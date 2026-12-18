@@ -23,7 +23,11 @@ internal sealed partial class LauncherVersionCoordinator
     }
 
     internal IReadOnlyList<LauncherBranchCatalog.BranchOption> ReadGameBranchOptions()
+#if ANDROID_NATIVE_WSS
+        => _branchScan.Read(LauncherBranchCatalog.ReadVisibleBranches(_model.DataDir));
+#else
         => LauncherBranchCatalog.ReadSelectableBranches(_model.DataDir);
+#endif
 
     internal void RunBranchCatalogRefresh()
         => _ = RunBranchCatalogRefreshAsync();
@@ -60,7 +64,11 @@ internal sealed partial class LauncherVersionCoordinator
         var preferences = LauncherPreferences.ReadActionPreferences();
         _view.SetActionPreferences(
             preferences,
+#if ANDROID_NATIVE_WSS
+            _branchScan.Read(branches)
+#else
             LauncherBranchCatalog.ReadSelectableBranches(_model.DataDir, branches)
+#endif
         );
         var selectedBranch = preferences.GameBranch;
         var selectedVersion = STS2Mobile.Steam.SteamGameBranch.DisplayName(selectedBranch);

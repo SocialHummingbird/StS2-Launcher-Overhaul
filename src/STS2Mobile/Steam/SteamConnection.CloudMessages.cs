@@ -11,6 +11,13 @@ internal sealed partial class SteamConnection
 
     private const int CloudRpcTimeoutMs = 45_000;
 
+    internal static void CheckCloudMethod(string method)
+    {
+        // Fail closed at the network boundary, including future Cloud methods.
+        if (SaveSyncService.CloudReadOnly && method is not ("EnumerateUserFiles" or "ClientFileDownload"))
+            throw new InvalidOperationException("This test build cannot change Steam Cloud saves.");
+    }
+
     internal async Task<TResult> SendCloudAsync<TRequest, TResult>(
         string method,
         TRequest request,
@@ -19,6 +26,7 @@ internal sealed partial class SteamConnection
         where TRequest : ProtoBuf.IExtensible, new()
         where TResult : ProtoBuf.IExtensible, new()
     {
+        CheckCloudMethod(method);
         await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {

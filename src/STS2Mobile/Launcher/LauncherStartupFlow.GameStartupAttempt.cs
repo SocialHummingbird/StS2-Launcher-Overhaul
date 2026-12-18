@@ -25,6 +25,12 @@ internal static partial class LauncherStartupFlow
                     var task = Operation.StartGame(() => LauncherStartupFlow.StartGameStartupAsync(game));
                     await stage.WaitAsync(task);
                 }
+#if ANDROID_NATIVE_WSS
+                BaseLibCharacterSelect.GameStarted();
+#endif
+#if ISOLATED_LAUNCHER
+                Steam.TrialGameplayStore.TraceModHooks();
+#endif
                 LauncherGameStartupRecovery.MarkGameStartupCompleted(Game, GameNode);
                 Operation.SetStage(LauncherStartupStage.WaitingForMenu);
                 SetStatus("Waiting for the game menu...");

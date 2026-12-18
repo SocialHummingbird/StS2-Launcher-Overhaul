@@ -129,7 +129,10 @@ internal readonly record struct LauncherSaveSyncPresentation(
     internal static LauncherSaveSyncPresentation ChangesQueued(
         SaveSyncService.StatusSnapshot status
     )
-        => new(
+        => SaveSyncService.CloudReadOnly
+        ? new(LauncherSaveSyncState.ChangesQueued, "Test progress stays in this app", "Saved locally",
+            "Saved locally", "Download only")
+        : new(
             LauncherSaveSyncState.ChangesQueued,
             "Changes queued",
             "Changes queued",

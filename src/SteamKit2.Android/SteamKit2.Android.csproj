@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <AssemblyName>SteamKit2</AssemblyName>
+    <RootNamespace>SteamKit2</RootNamespace>
+    <Version>3.4.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <GenerateAssemblyTitleAttribute>false</GenerateAssemblyTitleAttribute>
+    <GenerateAssemblyDescriptionAttribute>false</GenerateAssemblyDescriptionAttribute>
+    <GenerateAssemblyConfigurationAttribute>false</GenerateAssemblyConfigurationAttribute>
+    <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
+    <GenerateAssemblyProductAttribute>false</GenerateAssemblyProductAttribute>
+    <GenerateAssemblyCopyrightAttribute>false</GenerateAssemblyCopyrightAttribute>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Upstream>$(MSBuildProjectDirectory)/../../tmp/steamkit-android-3.4.0</Upstream>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Upstream)/**/*.cs" Exclude="$(Upstream)/Networking/Steam3/WebSocketContext.cs;$(Upstream)/Networking/Steam3/WebSocketConnection.cs;$(Upstream)/Steam/Authentication/UserConsoleAuthenticator.cs" />
+    <InternalsVisibleTo Include="STS2Mobile.GameIdentityTests" />
+    <AdditionalFiles Include="$(Upstream)/NativeMethods.txt" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.264" PrivateAssets="all" />
+    <PackageReference Include="protobuf-net" Version="3.2.56" />
+    <PackageReference Include="System.IO.Hashing" Version="10.0.1" />
+    <PackageReference Include="ZstdSharp.Port" Version="0.8.7" />
+  </ItemGroup>
+  <Target Name="RequireSteamKit" BeforeTargets="CoreCompile" Condition="!Exists('$(Upstream)/Networking/Steam3/WebSocketContext.cs')">
+    <Error Text="Run scripts/stage-android-steamkit.py to stage the verified SteamKit2 3.4.0 source." />
+  </Target>
+</Project>

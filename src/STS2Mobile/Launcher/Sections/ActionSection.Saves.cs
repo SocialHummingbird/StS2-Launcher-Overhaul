@@ -24,7 +24,9 @@ internal sealed partial class ActionSection
         AddChild(group);
 
         var namespaceExplanation = new StyledLabel(
-            "Vanilla and modded saves are separate. Both sync automatically.",
+            Steam.SaveSyncService.CloudReadOnly
+                ? "WSS test · Steam Cloud is download-only. New progress stays in this app. Vanilla and modded saves remain separate."
+                : "Vanilla and modded saves are separate. Both sync automatically.",
             scale,
             fontSize: compact ? 12 : 13,
             align: HorizontalAlignment.Left
@@ -111,6 +113,7 @@ internal sealed partial class ActionSection
             () => SavePushPressed?.Invoke()
         );
         push.AccessibilityName = "Send saves to Steam";
+        if (Steam.SaveSyncService.CloudReadOnly) push.Visible = false;
         LauncherButtonStyles.ApplySupportAction(push, scale);
 
         return (
@@ -130,7 +133,7 @@ internal sealed partial class ActionSection
         _saveSyncNowButton.Disabled = disabled;
         _homeSaveSync.Disabled = disabled;
         _savePullButton.Disabled = disabled;
-        _savePushButton.Disabled = disabled;
+        _savePushButton.Disabled = disabled || Steam.SaveSyncService.CloudReadOnly;
     }
 
     internal void SetSaveSyncPresentation(LauncherSaveSyncPresentation presentation)

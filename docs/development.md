@@ -164,6 +164,16 @@ The image is written under `artifacts/ui-preview/`. The preview requires Godot 4
 
 ## Build an APK
 
+Android builds use `-p:AndroidNativeWss=true`. The build wrapper runs [stage-android-steamkit.py](../scripts/stage-android-steamkit.py) to verify and stage SteamKit2 3.4.0 with curl and Python 3.12. Desktop builds keep the stock NuGet transport. [LauncherWssTest](../tools/LauncherWssTest) exercises the transport and mod fixes in a separate package with download-only Cloud access.
+
+### Linux ARM64 candidate
+
+In a clean checkout, run `scripts/build-android-arm64.sh 0.2.453 453001` with the .NET 10 SDK, .NET 9 runtime or `DOTNET_ROLL_FORWARD=Major`, JDK 17 or 21, Android SDK 35 and build tools 35.0.0 under `ANDROID_HOME`, PowerShell 7, Python 3.12+ and curl. The script reuses the hash-verified v0.2.452 native libraries, bootstrap and managed runtime. It rebuilds Android Java, STS2Mobile and SteamKit2, then checks the package, updater, Cloud policy and runtime. The output at `artifacts/android/unsigned.apk` is for signing only. Use a fresh checkout for another build.
+
+The manual [Android release candidate workflow](../.github/workflows/android-release-candidate.yml) runs on `main`. A separate job uses the protected `android-local-signing` environment and checks the expected update certificate before and after signing. The workflow produces a signed ARM64 artifact and checksum. Before publishing, run `scripts/verify-android-update-compat.ps1` with the signed APK and the previous release APK, and verify the release source and checksum. Never commit signing files or upload them as artifacts.
+
+### Windows local build
+
 After supplying the [prerequisites](#prerequisites), use the build wrapper so the managed assemblies, Android runtime libraries, and ABI selection stay aligned. Pass your local tool and signing inputs explicitly:
 
 ```powershell

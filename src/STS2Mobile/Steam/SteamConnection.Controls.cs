@@ -59,6 +59,11 @@ internal sealed partial class SteamConnection
 
     private void DisconnectToIdle(string completionMessage = null)
     {
+#if ANDROID_NATIVE_WSS
+        // LogOff can cause a remote close before Disconnect posts its own
+        // callback. Neither event is a network failure during this teardown.
+        TransitionTo(ConnectionState.Draining);
+#endif
         ResetConnectionTransport();
         TransitionTo(ConnectionState.Idle);
 

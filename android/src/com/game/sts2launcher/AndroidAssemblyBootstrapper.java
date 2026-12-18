@@ -1677,7 +1677,7 @@ final class AndroidAssemblyBootstrapper {
 		return names;
 	}
 
-	private boolean shouldCopyGameAssemblyFile(
+	static boolean shouldCopyGameAssemblyFile(
 		String name,
 		Set<String> packagedBclNames
 	) {
@@ -1694,6 +1694,8 @@ final class AndroidAssemblyBootstrapper {
 		if (!lower.endsWith(".dll") && !lower.endsWith(".json")) {
 			return false;
 		}
+		// Keep managed Vortice and SharpGen references from the selected game.
+		// Harmony resolves their types when inspecting mod targets on Android.
 		return !lower.equals("coreclr.dll")
 			&& !lower.equals("clrjit.dll")
 			&& !lower.equals("clrgc.dll")
@@ -1707,17 +1709,12 @@ final class AndroidAssemblyBootstrapper {
 			&& !lower.equals("mscorrc.dll")
 			&& !lower.equals("msquic.dll")
 			&& !lower.equals("steam_api64.dll")
-			&& !lower.equals("sharpgen.runtime.dll")
-			&& !lower.equals("sharpgen.runtime.com.dll")
 			&& !lower.equals("system.io.compression.native.dll")
-			&& !lower.equals("vortice.directx.dll")
-			&& !lower.equals("vortice.dxgi.dll")
-			&& !lower.equals("vortice.mathematics.dll")
 			&& !lower.startsWith("mscordaccore_")
 			&& !lower.startsWith("microsoft.diasymreader.native.");
 	}
 
-	private boolean isBranchGameCodeAssembly(String name) {
+	private static boolean isBranchGameCodeAssembly(String name) {
 		if (name == null) {
 			return false;
 		}

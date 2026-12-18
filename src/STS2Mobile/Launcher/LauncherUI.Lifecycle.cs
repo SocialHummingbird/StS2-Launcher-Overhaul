@@ -14,6 +14,10 @@ internal sealed partial class LauncherUI
         if (OperatingSystem.IsAndroid())
         {
             AndroidGodotAppBridge.NotifyLauncherUiActive(true);
+#if ISOLATED_LAUNCHER
+            if (Steam.TrialGameplayStore.Enabled(AndroidGodotAppBridge.GetExternalFilesDirPath()))
+                PatchHelper.Log("[Playtest] Disposable saves enabled for this trial");
+#endif
             _launcherImeActiveSignalled = true;
         }
 
@@ -43,6 +47,9 @@ internal sealed partial class LauncherUI
         tree.AutoAcceptQuit = false;
         tree.ProcessFrame += OnProcessFrame;
         TreeExiting += OnExitTree;
+#if ANDROID_NATIVE_WSS
+        PatchHelper.LogEmitted += AppendTransportStatus;
+#endif
         Callable.From(StartControllerSafely).CallDeferred();
     }
 
@@ -66,8 +73,19 @@ internal sealed partial class LauncherUI
         }
     }
 
+#if ANDROID_NATIVE_WSS
+    private void AppendTransportStatus(string message)
+    {
+        if (message?.StartsWith("[Transport] ", StringComparison.Ordinal) == true)
+            EnqueueMainThreadAction(() => _view.AppendLog(message));
+    }
+#endif
+
     private void OnExitTree()
     {
+#if ANDROID_NATIVE_WSS
+        PatchHelper.LogEmitted -= AppendTransportStatus;
+#endif
         _controller?.CancelSaveSyncForLauncherExit();
         if (_launcherImeActiveSignalled)
         {

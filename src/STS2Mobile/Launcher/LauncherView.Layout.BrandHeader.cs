@@ -27,7 +27,8 @@ internal sealed partial class LauncherView
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
         };
         row.AddChild(mark);
-        var title = new StyledLabel("StS2 Launcher", scale, fontSize: 18, align: HorizontalAlignment.Left)
+        var title = new StyledLabel(Steam.SaveSyncService.CloudReadOnly ? "StS2 WSS Test" : "StS2 Launcher",
+            scale, fontSize: 18, align: HorizontalAlignment.Left)
         {
             SizeFlagsHorizontal = profile.Compact ? Control.SizeFlags.ExpandFill : Control.SizeFlags.ShrinkBegin,
             ClipText = profile.Compact,

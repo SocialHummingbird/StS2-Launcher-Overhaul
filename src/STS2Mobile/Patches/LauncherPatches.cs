@@ -106,9 +106,14 @@ internal static class LauncherPatches
 
         PatchHelper.Log("[Save] Constructing Android gameplay SaveManager");
         __result = new SaveManager(
+#if ISOLATED_LAUNCHER
+            TrialGameplayStore.Create(Godot.OS.GetUserDataDir(),
+                AndroidGodotAppBridge.GetExternalFilesDirPath(), SaveSyncService.NotifyGameplayMutationCommitted)
+#else
             new AndroidLocalSaveStore(
                 SaveSyncService.NotifyGameplayMutationCommitted
             )
+#endif
         );
         return false;
     }

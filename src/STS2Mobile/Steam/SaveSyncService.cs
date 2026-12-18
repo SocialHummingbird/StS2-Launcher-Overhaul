@@ -241,8 +241,16 @@ internal sealed partial class SaveSyncService
         => !string.IsNullOrWhiteSpace(_accountName)
             && !string.IsNullOrWhiteSpace(_refreshToken);
 
+    // A second Android package has its own local store, but a signed-in Steam
+    // account still shares the production Cloud namespace across installations.
+#if ISOLATED_LAUNCHER
+    internal static bool CloudReadOnly => true;
+#else
+    internal static bool CloudReadOnly => false;
+#endif
+
     internal bool AutomaticPushAllowed
-        => Volatile.Read(ref _automaticPushAllowed) == 1;
+        => !CloudReadOnly && Volatile.Read(ref _automaticPushAllowed) == 1;
 
     internal void PauseAutomaticPush()
         => Volatile.Write(ref _automaticPushAllowed, 0);
@@ -643,6 +651,12 @@ internal sealed partial class SaveSyncService
                 overwriteConfirmed
             );
             RecordProgressComparison(local, remote, decision, localWritesAreStopped);
+
+            if (CloudReadOnly && decision.Outcome == SyncOutcome.Push)
+                return new SyncResult(
+                    SyncOutcome.Push, false, false, SyncPrompt.None, 0,
+                    "Test progress stays in this app. Steam Cloud is download-only."
+                );
 
             if (decision.Outcome == SyncOutcome.Conflict)
             {

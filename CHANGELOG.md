@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased - v0.2.453 Steam connections and mod compatibility
+
+- Prefer native Android WebSockets for Steam with encrypted TCP fallback during connection setup. Give concurrent Steam sessions distinct login IDs.
+- Check installed versions in the background and recognize matching Workshop manifests when Steam uses different revision labels.
+- Delay BaseLib 3.4.10 character selection setup until the game is ready. Load managed Vortice and SharpGen references from the selected game for Hextech Runes. See the [release notes](docs/release-notes/v0.2.453.md).
+
 ## 2026-12-14 - v0.2.452 Choose mods before starting a modded game
 
 - Show **Choose mods** on Home when Modded is selected with no mods enabled. Tapping it opens the Mods screen.

@@ -158,6 +158,13 @@ internal sealed partial class LauncherController
     {
         _view.SetSaveSyncControlsDisabled(false);
 
+        if (SaveSyncService.CloudReadOnly && result.Outcome == SaveSyncService.SyncOutcome.Push)
+        {
+            ApplySaveSyncPresentation(LauncherSaveSyncPresentation.ChangesQueued(
+                SaveSyncService.GetStatusSnapshot()));
+            return;
+        }
+
         if (result.Prompt == SaveSyncService.SyncPrompt.ChooseSource)
         {
             ApplySaveSyncPresentation(
@@ -165,6 +172,14 @@ internal sealed partial class LauncherController
                     SaveSyncService.GetStatusSnapshot()
                 )
             );
+            if (SaveSyncService.CloudReadOnly)
+            {
+                _view.ShowGetSavesOverwriteConfirmation(
+                    () => StartSaveSync(SaveSyncService.SyncRequest.Pull, overwriteConfirmed: true),
+                    RestoreSaveSyncPresentationBeforeOperation
+                );
+                return;
+            }
             _view.ShowSaveSyncConflict(
                 () => StartSaveSync(
                     SaveSyncService.SyncRequest.Pull,

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <DefineConstants>$(DefineConstants);ANDROID_NATIVE_WSS;ISOLATED_LAUNCHER</DefineConstants>
+    <AssemblyName>STS2Mobile</AssemblyName>
+    <RootNamespace>STS2Mobile</RootNamespace>
+    <Source>../../../src/STS2Mobile</Source>
+    <Bcl>../.stage/assets/dotnet_bcl</Bcl>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Source)/**/*.cs"
+        Exclude="$(Source)/bin/**;$(Source)/obj/**"/>
+    <Reference Include="0Harmony" HintPath="$(Bcl)/0Harmony.dll" Private="false" />
+    <Reference Include="GodotSharp" HintPath="$(Bcl)/GodotSharp.dll" Private="false" />
+    <Reference Include="sts2" HintPath="$(Bcl)/sts2.dll" Private="false" />
+    <EmbeddedResource Include="$(Source)/Launcher/spire.png" LogicalName="Launcher.Spire" />
+    <EmbeddedResource Include="../../../docs/assets/sts2-mobile-icon.svg" LogicalName="Launcher.Mark" />
+    <EmbeddedResource Include="$(Bcl)/harmony-runtime-build.json" LogicalName="STS2Mobile.HarmonyRuntimeBuild" />
+    <EmbeddedResource Include="$(Bcl)/mono-runtime-build.json" LogicalName="STS2Mobile.MonoRuntimeBuild" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+    <ProjectReference Include="../../../src/SteamKit2.Android/SteamKit2.Android.csproj" />
+  </ItemGroup>
+</Project>

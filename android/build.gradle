@@ -40,6 +40,7 @@ def localCryptoBridgeJava =
 dependencies {
     implementation "androidx.fragment:fragment:$versions.fragmentVersion"
     implementation "androidx.core:core-splashscreen:$versions.splashscreenVersion"
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     testImplementation 'junit:junit:4.13.2'
     // Android's org.json implementation is a throwing stub in local JVM tests.
     testImplementation 'org.json:json:20240303'

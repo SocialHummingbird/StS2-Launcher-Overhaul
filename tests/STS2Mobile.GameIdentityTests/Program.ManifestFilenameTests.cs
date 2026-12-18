@@ -41,7 +41,8 @@ internal static partial class Program
         DepotManifest restart;
         using (var input = File.OpenRead(Path.Combine(f.StateRoot, "staging-v1", "1", "1", "manifest.bin")))
             restart = DepotManifest.Deserialize(input);
-        Equal("nested\\archive\0", restart.Files![0].FileName, "Pending descriptors must retain the original manifest name.");
+        // SteamKit normalizes the separator on deserialize, preserving the trailing NUL.
+        Equal(Path.Combine("nested", "archive") + "\0", restart.Files![0].FileName, "The pending descriptor must retain the manifest name including its NUL.");
         f.OnProgress = null;
         f.Requests.Clear();
         f.Run(restart, workers: 1);
