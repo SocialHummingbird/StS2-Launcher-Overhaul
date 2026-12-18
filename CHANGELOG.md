@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased - v0.2.453 Steam connections and mod compatibility
+## 2026-12-18 - v0.2.453 Steam connections and mod compatibility
 
 - Prefer native Android WebSockets for Steam with encrypted TCP fallback during connection setup. Give concurrent Steam sessions distinct login IDs.
 - Check installed versions in the background and recognize matching Workshop manifests when Steam uses different revision labels.
