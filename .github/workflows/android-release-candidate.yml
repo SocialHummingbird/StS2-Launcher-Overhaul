@@ -7,8 +7,9 @@ permissions:
   contents: read
 
 env:
-  VERSION: '0.2.453'
-  VERSION_CODE: '453001'
+  # MSBuild treats a generic VERSION variable as the managed assembly version.
+  APK_VERSION: '0.2.453'
+  APK_VERSION_CODE: '453001'
   SIGNER: FD0E3D5ACF435C1D23BFC5C426E99AA9EB5808619FF1FC214FFCA99CFAC7E57A
 
 jobs:
@@ -34,7 +35,7 @@ jobs:
           DOTNET_ROLL_FORWARD: Major
         run: |
           dotnet new globaljson --sdk-version 10.0.114 --roll-forward disable
-          scripts/build-android-arm64.sh "$VERSION" "$VERSION_CODE"
+          scripts/build-android-arm64.sh "$APK_VERSION" "$APK_VERSION_CODE"
       - id: digest
         run: echo "sha256=$(sha256sum artifacts/android/unsigned.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -67,7 +68,7 @@ jobs:
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/zipalign" -c -P 16 4 unsigned.apk
           "$tools/aapt" dump badging unsigned.apk > badging.txt
-          grep -F "package: name='com.sts2launcher.overhaul.fork.local' versionCode='$VERSION_CODE' versionName='$VERSION' " badging.txt
+          grep -F "package: name='com.sts2launcher.overhaul.fork.local' versionCode='$APK_VERSION_CODE' versionName='$APK_VERSION' " badging.txt
           grep -Fx "native-code: 'arm64-v8a'" badging.txt
           if grep -q 'application-debuggable' badging.txt; then exit 1; fi
       - name: Sign only with the existing Android update certificate
@@ -88,12 +89,12 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:STORE_PASSWORD --key-pass env:STORE_PASSWORD \
             --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
-            --v4-signing-enabled false --out "StS2Launcher-v$VERSION-arm64-v8a.apk" unsigned.apk \
+            --v4-signing-enabled false --out "StS2Launcher-v$APK_VERSION-arm64-v8a.apk" unsigned.apk \
             >/dev/null 2>&1
       - name: Verify signed artifact
         run: |
           set -euo pipefail
-          apk="StS2Launcher-v$VERSION-arm64-v8a.apk"
+          apk="StS2Launcher-v$APK_VERSION-arm64-v8a.apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" > cert.txt
           grep -Fix "Signer #1 certificate SHA-256 digest: $SIGNER" cert.txt
           sha256sum "$apk" > "$apk.sha256"
