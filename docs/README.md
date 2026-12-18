@@ -12,6 +12,7 @@
 
 - [Latest release](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/latest)
 - [Current Android testing status](current-android-status.md)
+- [v0.2.453 release notes](release-notes/v0.2.453.md) cover Steam connections, Workshop sync, BaseLib and Hextech Runes.
 - [v0.2.452 release notes](release-notes/v0.2.452.md) explain how to match your PC profile and play mode.
 - [v0.2.451 release notes](release-notes/v0.2.451.md) explain how to report stale progress after Steam Cloud sync.
 - [v0.2.450 release notes](release-notes/v0.2.450.md) cover Android updater and keyboard maintenance.

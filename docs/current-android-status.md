@@ -1,8 +1,21 @@
 # Android testing status
 
-Updated December 14, 2026. This page separates local validation from physical-device and live-service results.
+Updated December 18, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.452
+## Current release v0.2.453
+
+[Release notes](release-notes/v0.2.453.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.453/StS2Launcher-v0.2.453-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.453/StS2Launcher-v0.2.453-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Android | Lint found no issues. All 70 JVM tests passed. [GitHub checks on main](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/actions/runs/50257248837) also passed. |
+| Managed code | All 293 managed tests, 17 save and startup scenarios and 59 isolated build checks passed. Offline checks covered TCP fallback, retrying a different host, cancellation and processing replies before a remote close. |
+| Isolated Samsung Fold | The full game downloaded while the launcher checked the Steam Cloud file list. Both Workshop syncs completed. Vanilla and modded combat and resume worked with disposable saves. BaseLib 3.4.10 character selection hooks and the Hextech Runes hand-size hook were present. |
+| Release package | The [signed ARM64 build](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/actions/runs/50257254345) passed package, crypto, runtime and update compatibility checks against v0.2.452. The v0.2.452 updater recognized build `453001` and verified its metadata and checksum. |
+
+The 17 save and startup scenarios also passed with the assemblies from the signed APK and a simulated remote service. The Fold used isolated test packages with Cloud writes disabled. The release APK has not been installed on the phone. Live two-way Cloud sync and a forced TCP fallback on the phone remain unverified.
+
+## Previous release v0.2.452
 
 [Release notes](release-notes/v0.2.452.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.452/StS2Launcher-v0.2.452-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.452/StS2Launcher-v0.2.452-arm64-v8a.apk.sha256).
 

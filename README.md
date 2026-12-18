@@ -34,7 +34,7 @@ Already installed? Update over your existing app. **Do not uninstall or clear ap
 
 Android support is still experimental. Performance, audio, graphics, and mod compatibility depend on your device and game version.
 
-The current release is **v0.2.452**. If you select Modded with no mods enabled, **Choose mods** opens the Mods screen. See the [release notes](docs/release-notes/v0.2.452.md) for how to match your PC saves.
+The current release is **v0.2.453**. Android now tries secure WebSockets for Steam and can fall back to encrypted TCP. See the [release notes](docs/release-notes/v0.2.453.md) for Workshop, BaseLib and Hextech Runes changes.
 
 ## Help and documentation
 
