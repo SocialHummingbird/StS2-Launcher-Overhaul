@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using SteamKit2.Discovery;
 using SteamKit2.Internal;
 
 namespace SteamKit2;
@@ -25,6 +26,7 @@ public abstract class NativeSocketClient : HttpClient
 // event and cannot send an auth request until a transport has been selected.
 internal sealed class WebSocketConnection : IConnection, IDisposable
 {
+    private readonly SmartCMServerList servers;
     private readonly NativeSocketClient bridge;
     private readonly Func<IConnection> createTcp;
     private readonly CancellationTokenSource stop = new();
@@ -36,10 +38,12 @@ internal sealed class WebSocketConnection : IConnection, IDisposable
 
     public WebSocketConnection(ILogContext log, HttpMessageInvoker http)
         : this((NativeSocketClient)http, () => new EnvelopeEncryptedConnection(
-            new TcpConnection(log), ((CMClient)log).Universe, log, ((CMClient)log).DebugNetworkListener)) { }
+            new TcpConnection(log), ((CMClient)log).Universe, log, ((CMClient)log).DebugNetworkListener),
+            ((CMClient)log).Servers) { }
 
-    internal WebSocketConnection(NativeSocketClient bridge, Func<IConnection> createTcp)
+    internal WebSocketConnection(NativeSocketClient bridge, Func<IConnection> createTcp, SmartCMServerList servers)
     {
+        this.servers = servers;
         this.bridge = bridge;
         this.createTcp = createTcp;
     }
@@ -69,6 +73,9 @@ internal sealed class WebSocketConnection : IConnection, IDisposable
             }
             catch (Exception ex) when (!established && !token.IsCancellationRequested)
             {
+                // SteamKit only scores CurrentEndPoint when disconnecting. Once
+                // TCP takes over it can no longer see the failed WebSocket host.
+                servers.TryMark(endPoint, ProtocolTypes.WebSocket, ServerQuality.Bad);
                 bridge.Report($"Native WSS setup failed ({ex.GetType().Name}). Trying encrypted TCP.");
             }
             finally

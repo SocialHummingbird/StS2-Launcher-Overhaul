@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using SteamKit2;
+using SteamKit2.Discovery;
 
 static class Routes
 {
@@ -27,7 +28,11 @@ static class Routes
         {
             var native = new FakeSocket { OfferTcp = outcome != "noTcp" };
             var tcp = new FakeTcp { Fail = outcome == "tcpFail" };
-            using var route = new WebSocketConnection(native, () => tcp);
+            config.ServerList.ReplaceList([
+                ServerRecord.CreateWebSocketServer("ws.example.com:443"),
+                ServerRecord.CreateWebSocketServer("second.example.com:443")
+            ], writeProvider: false);
+            using var route = new WebSocketConnection(native, () => tcp, config.ServerList);
             var online = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var offline = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             int opens = 0, closes = 0, messages = 0;
@@ -45,6 +50,13 @@ static class Routes
                 var user = await offline.Task.WaitAsync(TimeSpan.FromSeconds(2));
                 assert(user == (outcome == "cancel") && opens == 0 && closes == 1 &&
                     tcp.Attempts == (outcome == "tcpFail" ? 1 : 0), outcome + " terminates once");
+                if (outcome is "tcpFail" or "cancel")
+                {
+                    var next = await config.ServerList.GetNextServerCandidateAsync(ProtocolTypes.WebSocket);
+                    assert(next?.GetHost() == (outcome == "cancel" ? "ws.example.com" : "second.example.com"),
+                        outcome == "cancel" ? "Cancellation preserves WebSocket host order"
+                            : "A failed WebSocket and blocked TCP move the next attempt to another WebSocket host");
+                }
                 continue;
             }
             await online.Task.WaitAsync(TimeSpan.FromSeconds(2));

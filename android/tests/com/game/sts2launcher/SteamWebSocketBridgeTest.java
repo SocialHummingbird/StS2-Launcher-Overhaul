@@ -26,6 +26,18 @@ public class SteamWebSocketBridgeTest {
         assertEquals("closed", inbox.poll());
     }
 
+    @Test public void remoteCloseDrainsCompleteRepliesAcrossPolls() {
+        SteamWebSocketBridge.Inbox inbox = new SteamWebSocketBridge.Inbox();
+        inbox.opened();
+        assertEquals("open", inbox.poll());
+        for (int i = 0; i < 33; i++) assertTrue(inbox.offer(ByteString.encodeUtf8("a")));
+        inbox.remoteClosed();
+        assertTrue(inbox.isClosed());
+        assertEquals("data:" + "YQ==\n".repeat(31) + "YQ==", inbox.poll());
+        assertEquals("data:YQ==", inbox.poll());
+        assertEquals("closed", inbox.poll());
+    }
+
     @Test public void overflowFailsClosed() {
         SteamWebSocketBridge.Inbox inbox = new SteamWebSocketBridge.Inbox();
         inbox.opened();

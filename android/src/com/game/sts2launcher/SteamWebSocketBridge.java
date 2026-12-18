@@ -62,6 +62,9 @@ public final class SteamWebSocketBridge {
 
         synchronized void opened() { if (!closed) opened = true; }
         synchronized boolean isClosed() { return closed; }
+        // The renderer may still need a final response delivered before EOF.
+        // Local cancellation and overflow discard queued data immediately.
+        synchronized void remoteClosed() { closed = true; }
         synchronized void close() {
             closed = true;
             frames.clear();
@@ -69,7 +72,8 @@ public final class SteamWebSocketBridge {
         }
 
         synchronized boolean offer(ByteString frame) {
-            if (closed || frames.size() >= 1024 || frame.size() > MAX_BYTES - bytes) {
+            if (closed) return false;
+            if (frames.size() >= 1024 || frame.size() > MAX_BYTES - bytes) {
                 close();
                 return false;
             }
@@ -79,7 +83,7 @@ public final class SteamWebSocketBridge {
         }
 
         synchronized String poll() {
-            if (closed) return "closed";
+            if (closed && frames.isEmpty()) return "closed";
             if (opened) { opened = false; return "open"; }
             if (frames.isEmpty()) return "";
             StringBuilder data = new StringBuilder("data:");
@@ -105,10 +109,10 @@ public final class SteamWebSocketBridge {
             socket.cancel();
         }
         @Override public void onClosing(WebSocket socket, int code, String reason) {
-            inbox.close();
+            inbox.remoteClosed();
             socket.close(1000, null);
         }
-        @Override public void onClosed(WebSocket socket, int code, String reason) { inbox.close(); }
-        @Override public void onFailure(WebSocket socket, Throwable error, Response response) { inbox.close(); }
+        @Override public void onClosed(WebSocket socket, int code, String reason) { inbox.remoteClosed(); }
+        @Override public void onFailure(WebSocket socket, Throwable error, Response response) { inbox.remoteClosed(); }
     }
 }
