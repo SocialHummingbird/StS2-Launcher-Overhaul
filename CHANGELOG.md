@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-21 - v0.2.454 Workshop mods and Steam sign-in
+
+- Download The Fool when Steam confirms the current manifest but omits the snapshot history. Let the other selected mods start after Mod Launch Manager loads first.
+- Give Stats the Spire a writable settings folder. Fix Android startup for ModConfig 0.2.4 and SpeedX 0.11.12 without editing Workshop files.
+- Show enabled, disabled and required states, distinguish DLL startup failures and let users swipe over mod rows to scroll.
+- Keep the Steam form active while typing and scroll focused fields into view without moving the launcher header. See the [release notes](docs/release-notes/v0.2.454.md).
+
 ## 2026-12-18 - v0.2.453 Steam connections and mod compatibility
 
 - Prefer native Android WebSockets for Steam with encrypted TCP fallback during connection setup. Give concurrent Steam sessions distinct login IDs.

@@ -1,8 +1,21 @@
 # Android testing status
 
-Updated December 18, 2026. This page separates local validation from physical-device and live-service results.
+Updated December 21, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.453
+## Current release v0.2.454
+
+[Release notes](release-notes/v0.2.454.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.454/StS2Launcher-v0.2.454-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.454/StS2Launcher-v0.2.454-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Android | Production lint found no issues and 78 JVM tests passed. Both [GitHub checks on main](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/actions/runs/50766686728) passed. |
+| Launcher | 296 managed tests, 67 isolated build checks and the desktop interaction preview passed. The 17 save and startup scenarios also passed with the signed APK's assemblies and a simulated remote. |
+| Isolated Fold8 | Mod Launch Manager loaded first, followed by Stats the Spire, The Fool, BaseLib, SpeedX and ModConfig. All six initialized on public-beta build 27301894. ModConfig registered 41 SpeedX entries. Auto-targeting, end turn and looting worked in a single-player fight. Some Stats the Spire hooks still warned. |
+| Release package | The [signed build](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/actions/runs/50766714078) passed contents, Android 7 signature and upgrade compatibility checks. The Mono library matched the isolated Fold8 build byte for byte. The v0.2.453 updater accepted the public metadata and APK for build `454001` and rejected a same-version update. |
+
+The Fold8 test used disposable saves with Cloud uploads disabled. The signed release was verified without installing it on the phone. The [S25 Ultra report](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/issues/53) confirmed two-way sync on v0.2.453. A retest of the mod fixes on that device is still pending.
+
+## Previous release v0.2.453
 
 [Release notes](release-notes/v0.2.453.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.453/StS2Launcher-v0.2.453-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.453/StS2Launcher-v0.2.453-arm64-v8a.apk.sha256).
 
