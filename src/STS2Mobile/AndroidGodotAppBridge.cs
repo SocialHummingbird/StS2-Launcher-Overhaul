@@ -147,12 +147,9 @@ internal static class AndroidGodotAppBridge
     internal static void HideSteamLoginCredentialPanel()
         => CallVoid("hideSteamLoginCredentialPanel");
 
-    internal static bool IsSteamLoginCredentialPanelVisible()
-        => AndroidBridgeDispatcher.Run(
-            () => (bool)(GetInstanceOnCurrentThread()?.Call("isSteamLoginCredentialPanelVisible") ?? false)
-        );
+    internal enum LoginPoll { Waiting, Closed, Submitted, Expired }
 
-    internal static bool TryConsumeSteamLoginCredentialResult(out string username, out string password)
+    internal static LoginPoll PollSteamLoginCredentialResult(out string username, out string password)
     {
         username = "";
         password = "";
@@ -160,16 +157,18 @@ internal static class AndroidGodotAppBridge
         var result = AndroidBridgeDispatcher.Run(
             () => (string)(GetInstanceOnCurrentThread()?.Call("consumeSteamLoginCredentialResult") ?? "")
         );
-        if (string.IsNullOrWhiteSpace(result))
-            return false;
-
+        if (result == "waiting") return LoginPoll.Waiting;
+        if (result == "expired") return LoginPoll.Expired;
+        if (string.IsNullOrEmpty(result)) return LoginPoll.Closed;
         var parts = result.Split('\n');
-        if (parts.Length < 2)
-            return false;
+        if (parts.Length != 2)
+            throw new InvalidOperationException("Invalid Steam sign-in result.");
 
         username = DecodeBase64Utf8(parts[0]).Trim();
         password = DecodeBase64Utf8(parts[1]);
-        return !string.IsNullOrEmpty(username) && !string.IsNullOrEmpty(password);
+        if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
+            throw new InvalidOperationException("Incomplete Steam sign-in result.");
+        return LoginPoll.Submitted;
     }
 
     internal static bool TryGetInstance(out GodotObject godotApp)

@@ -14,7 +14,6 @@ internal sealed partial class LoginSection : VBoxContainer
     private readonly Button _nativeLoginButton;
     private readonly Button _loginButton;
     private readonly Timer _nativeCredentialPollTimer;
-    private int _nativeCredentialPollsRemaining;
 
     internal LoginSection(float scale, bool compact = false)
     {

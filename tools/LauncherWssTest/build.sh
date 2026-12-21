@@ -9,7 +9,7 @@ mkdir -p "$ANDROID_USER_HOME"
 bt="${ANDROID_HOME:?Set ANDROID_HOME}/build-tools/35.0.0"
 patcher="$root/tools/SteamKitAndroidPatch"
 bcl="$PWD/.stage/assets/dotnet_bcl"
-python3 "$root/scripts/stage-android-runtime.py" --trial
+python3 -B "$root/scripts/stage-android-runtime.py" --trial
 dotnet build Checks -c Release
 dotnet --roll-forward Major Checks/bin/Release/net9.0/STS2Mobile.GameIdentityTests.dll
 dotnet build "$patcher" -c Release
@@ -19,10 +19,10 @@ patch_assemblies "$bcl/SteamKit2.dll" "$bcl/STS2Mobile.dll"
 "$root/android/gradlew" --console=plain -p "$PWD" --max-workers=6 testMonoReleaseUnitTest lintMonoRelease assembleMonoRelease
 apk=build/outputs/apk/mono/release/LauncherWssTest-mono-release.apk
 patch_assemblies --verify-apk "$apk"
-python3 verify.py "$apk" "$bt"
+python3 -B verify.py "$apk" "$bt"
 out="$root/artifacts/launcher-wss"
 mkdir -p "$out"
-name=StS2Launcher-0.2.452-WSS-test.4-arm64.apk
+name=StS2Launcher-0.2.453-WSS-test.8-arm64.apk
 cp "$apk" "$out/$name"
 cd "$out"
 sha256sum "$name" > "$name.sha256"

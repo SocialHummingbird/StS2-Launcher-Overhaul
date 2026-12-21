@@ -16,10 +16,44 @@ static partial class TrialRegressions
         }
         SessionChecks(Test);
         RevisionChecks(Test);
+        ModTraceChecks(Test);
         BranchChecks(Test);
         CharacterSelectChecks.Run(Test);
+        ManagerStartupChecks.Run(Test);
         if (failures.Count != 0) throw new InvalidOperationException(string.Join(", ", failures));
     }
+
+    private static void ModTraceChecks(Action<bool, string> test)
+    {
+        // The game catches initializer exceptions and writes their formatted text to Log.Error.
+        var sink = new List<string>();
+        ulong? active = null;
+        var logger = typeof(TrialRegressions).GetMethod(nameof(FixtureError), BindingFlags.NonPublic | BindingFlags.Static)!;
+        var observer = new HarmonyLib.Harmony("trial.mod-errors.test");
+        try
+        {
+            TrialModTrace.Attach(observer, logger, () => active, sink.Add);
+            FixtureError("System.Exception: outside mod loading", 1);
+            active = 42;
+            FixtureError("normal log line", 1);
+            FixtureError("Initialization failed: System.Reflection.TargetInvocationException: fixture path\n"
+                + " ---> System.MissingMethodException: sensitive details\n"
+                + "   at ExampleMod.Init(System.String privateArgument) in /private/path:line 42", 1);
+            active = null;
+            FixtureError("System.Exception: after initialization", 1);
+            test(sink.Count == 1 && sink[0].Contains("42") && sink[0].Contains("System.MissingMethodException")
+                && sink[0].Contains("ExampleMod.Init"), "Only active Workshop initialization reports exception types and methods");
+            test(!sink.Any(line => line.Contains("private") || line.Contains("sensitive") || line.Contains("fixture")),
+                "Mod diagnostics omit paths, arguments and exception messages");
+            test(fixtureLogCalls == 4, "Observing mod errors does not swallow or replay game log calls");
+        }
+        finally { observer.UnpatchAll(observer.Id); }
+    }
+
+    private static int fixtureLogCalls;
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void FixtureError(string message, int skip) => fixtureLogCalls++;
 
     private static void SessionChecks(Action<bool, string> test)
     {

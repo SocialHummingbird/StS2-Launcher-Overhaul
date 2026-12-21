@@ -127,10 +127,7 @@ public class GodotApp extends GodotActivity {
 		"Returning to the launcher. Use Update selected version to rerun managed Android PCK preparation.";
 	private static boolean exceptionHandlerInstalled;
 	private long lastHttpResponseCleanupAt;
-	private final Object steamLoginCredentialLock = new Object();
-	private String pendingSteamLoginCredentialUsername = "";
-	private String pendingSteamLoginCredentialPassword = "";
-	private long pendingSteamLoginCredentialExpiresAtMs = 0L;
+	private final SteamLoginHandoff steamLoginHandoff = new SteamLoginHandoff();
 	private FrameLayout steamLoginCredentialOverlay;
 	private ScrollView steamLoginCredentialScrollView;
 	private EditText steamLoginCredentialUsernameField;
@@ -146,7 +143,6 @@ public class GodotApp extends GodotActivity {
 	private boolean fmodAndroidInitialized;
 	private volatile String handoffActivityLifecycle = "initializing";
 	private static final String STEAM_CREDENTIAL_WEB_DOMAIN_STORE = "store.steampowered.com";
-	private static final long STEAM_LOGIN_CREDENTIAL_RESULT_TTL_MS = 60L * 1000L;
 	private static final String RUNTIME_PACK_ANDROID_ASSEMBLY = "sts2.dll";
 
 	@Override
@@ -902,6 +898,16 @@ public class GodotApp extends GodotActivity {
 			+ " pending=" + pendingGameLaunch + " markerReady=" + branchMarkerReady
 			+ " pckReady=" + gamePckReady + " runtimeReady=" + runtimeSlotReady);
 		boolean launchRequested = gameLaunchRequested && runtimeSlotReady;
+		try {
+			File home = GameProcessHome.prepare(getNoBackupFilesDir(), launchRequested);
+			if (home != null) {
+				android.system.Os.setenv("HOME", home.getAbsolutePath(), true);
+			} else if (launchRequested) {
+				Log.w(TAG, "Game configuration directory unavailable");
+			}
+		} catch (android.system.ErrnoException | SecurityException e) {
+			Log.w(TAG, "Could not set game configuration directory", e);
+		}
 		if (launcherImeController != null) {
 			launcherImeController.setLauncherUiActive(
 				!launchRequested,
@@ -1219,7 +1225,7 @@ public class GodotApp extends GodotActivity {
 		}
 		if (showSteamLoginAfterIntro) {
 			showSteamLoginAfterIntro = false;
-			showSteamLoginCredentialPanel();
+			if (steamLoginHandoff.isEditing()) showSteamLoginCredentialPanel();
 		}
 	}
 
@@ -1685,7 +1691,10 @@ public class GodotApp extends GodotActivity {
 	}
 
 	public void showSteamLoginCredentialPanel() {
+		// Godot can poll before Android presents the form or finishes its intro.
+		steamLoginHandoff.begin();
 		runOnUiThread(() -> {
+			if (!steamLoginHandoff.isEditing()) return;
 			if (bootTransitionController != null && bootTransitionController.isPresenting()) {
 				showSteamLoginAfterIntro = true;
 				return;
@@ -1702,6 +1711,7 @@ public class GodotApp extends GodotActivity {
 						"native-steam-login-unavailable"
 					);
 				}
+				steamLoginHandoff.close();
 				Log.w(TAG, "Native Steam login panel unavailable");
 				return;
 			}
@@ -1721,6 +1731,7 @@ public class GodotApp extends GodotActivity {
 	}
 
 	public void hideSteamLoginCredentialPanel() {
+		steamLoginHandoff.close();
 		runOnUiThread(() -> {
 			showSteamLoginAfterIntro = false;
 			if (steamLoginCredentialOverlay != null) {
@@ -1754,20 +1765,7 @@ public class GodotApp extends GodotActivity {
 	}
 
 	public String consumeSteamLoginCredentialResult() {
-		synchronized (steamLoginCredentialLock) {
-			if (pendingSteamLoginCredentialExpiresAtMs > 0L && System.currentTimeMillis() > pendingSteamLoginCredentialExpiresAtMs) {
-				clearPendingSteamLoginCredentialsLocked();
-				return "";
-			}
-
-			if (pendingSteamLoginCredentialUsername.isEmpty() && pendingSteamLoginCredentialPassword.isEmpty()) {
-				return "";
-			}
-
-			String result = base64Utf8(pendingSteamLoginCredentialUsername) + "\n" + base64Utf8(pendingSteamLoginCredentialPassword);
-			clearPendingSteamLoginCredentialsLocked();
-			return result;
-		}
+		return steamLoginHandoff.poll(android.os.SystemClock.elapsedRealtime());
 	}
 
 	private String base64Utf8(String value) {
@@ -2059,26 +2057,10 @@ public class GodotApp extends GodotActivity {
 
 	private boolean useSteamLoginCredentialShortHeightLayout() {
 		int width = getResources().getDisplayMetrics().widthPixels;
-		int height = steamLoginCredentialUsableHeightPixels();
-		return width > height && height < dp(430);
-	}
-
-	private int steamLoginCredentialUsableHeightPixels() {
+		// The IME changes the visible frame. Rebuilding the form on focus
+		// moves both fields and can dismiss the keyboard during a layout pass.
 		int height = getResources().getDisplayMetrics().heightPixels;
-		try {
-			Window window = getWindow();
-			View decorView = window == null ? null : window.getDecorView();
-			if (decorView != null) {
-				android.graphics.Rect visibleFrame = new android.graphics.Rect();
-				decorView.getWindowVisibleDisplayFrame(visibleFrame);
-				if (visibleFrame.height() > 0) {
-					height = Math.min(height, visibleFrame.height());
-				}
-			}
-		} catch (Exception e) {
-			Log.w(TAG, "Unable to read Steam login usable height", e);
-		}
-		return height;
+		return width > height && height < dp(430);
 	}
 
 	private String steamLoginCredentialDefaultStatusText() {
@@ -2273,10 +2255,10 @@ public class GodotApp extends GodotActivity {
 
 		setSteamLoginCredentialStatus(getString(R.string.steam_login_submitting));
 		cancelSteamLoginCredentialAutofillSession();
-		synchronized (steamLoginCredentialLock) {
-			pendingSteamLoginCredentialUsername = username;
-			pendingSteamLoginCredentialPassword = password;
-			pendingSteamLoginCredentialExpiresAtMs = System.currentTimeMillis() + STEAM_LOGIN_CREDENTIAL_RESULT_TTL_MS;
+		if (!steamLoginHandoff.submit(base64Utf8(username) + "\n" + base64Utf8(password),
+				android.os.SystemClock.elapsedRealtime())) {
+			hideSteamLoginCredentialPanel();
+			return;
 		}
 		clearSteamLoginCredentialPanelSensitiveFields();
 		setSteamLoginCredentialPanelEnabled(false);
@@ -2372,9 +2354,10 @@ public class GodotApp extends GodotActivity {
 
 		android.graphics.Rect visibleFrame = new android.graphics.Rect();
 		steamLoginCredentialOverlay.getWindowVisibleDisplayFrame(visibleFrame);
-		View rootView = steamLoginCredentialOverlay.getRootView();
-		int rootHeight = rootView == null ? steamLoginCredentialOverlay.getHeight() : rootView.getHeight();
-		int keyboardHeight = Math.max(0, rootHeight - visibleFrame.bottom);
+		int[] location = new int[2];
+		steamLoginCredentialScrollView.getLocationOnScreen(location);
+		int scrollBottom = location[1] + steamLoginCredentialScrollView.getHeight();
+		int overlap = SteamLoginKeyboard.overlap(scrollBottom, visibleFrame.bottom);
 		boolean visibleWideLayout = useSteamLoginCredentialWideLayout();
 		boolean visibleShortHeightLayout = visibleWideLayout && useSteamLoginCredentialShortHeightLayout();
 		if (isSteamLoginCredentialPanelVisible()
@@ -2384,7 +2367,7 @@ public class GodotApp extends GodotActivity {
 			return;
 		}
 
-		int bottomPadding = Math.max(dp(18), keyboardHeight + dp(18));
+		int bottomPadding = dp(steamLoginCredentialShortHeightLayout ? 12 : 18) + overlap;
 		if (steamLoginCredentialScrollView.getPaddingBottom() == bottomPadding) {
 			return;
 		}
@@ -2395,20 +2378,31 @@ public class GodotApp extends GodotActivity {
 			steamLoginCredentialScrollView.getPaddingRight(),
 			bottomPadding
 		);
+		scheduleSteamLoginCredentialFocusScroll(steamLoginCredentialScrollView.findFocus());
 	}
 
 	private void scheduleSteamLoginCredentialFocusScroll(View target) {
-		if (target == null || steamLoginCredentialScrollView == null) {
+		ScrollView scroll = steamLoginCredentialScrollView;
+		if (scroll == null || target == null) {
 			return;
 		}
 
-		steamLoginCredentialScrollView.postDelayed(() -> {
-			updateSteamLoginCredentialKeyboardInsets();
-			if (steamLoginCredentialScrollView != null && target.isShown()) {
-				int targetScroll = target == steamLoginCredentialUsernameField ? 0 : Math.max(0, target.getBottom() - dp(96));
-				steamLoginCredentialScrollView.smoothScrollTo(0, targetScroll);
+		scroll.post(() -> {
+			if (scroll != steamLoginCredentialScrollView || !target.isShown() || !target.hasFocus()) {
+				return;
 			}
-		}, 180L);
+			// Both fields live inside their own row. Compare screen coordinates,
+			// not the offset of a field relative to that row.
+			int[] location = new int[2];
+			scroll.getLocationOnScreen(location);
+			int top = location[1] + scroll.getPaddingTop();
+			int bottom = location[1] + scroll.getHeight() - scroll.getPaddingBottom();
+			target.getLocationOnScreen(location);
+			int delta = SteamLoginKeyboard.scrollDelta(top, bottom, location[1], location[1] + target.getHeight());
+			if (delta != 0) {
+				scroll.scrollBy(0, delta);
+			}
+		});
 	}
 
 	private void setSteamLoginCredentialPanelEnabled(boolean enabled) {
@@ -2433,16 +2427,8 @@ public class GodotApp extends GodotActivity {
 	}
 
 	private void clearSteamLoginCredentialPanel() {
-		synchronized (steamLoginCredentialLock) {
-			clearPendingSteamLoginCredentialsLocked();
-		}
+		steamLoginHandoff.close();
 		clearSteamLoginCredentialPanelSensitiveFields();
-	}
-
-	private void clearPendingSteamLoginCredentialsLocked() {
-		pendingSteamLoginCredentialUsername = "";
-		pendingSteamLoginCredentialPassword = "";
-		pendingSteamLoginCredentialExpiresAtMs = 0L;
 	}
 
 	private void clearSteamLoginCredentialPanelSensitiveFields() {

@@ -10,8 +10,14 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $recipePath = Join-Path $root 'patches/mono/runtime.json'
 $patchPath = Join-Path $root 'patches/mono/android-net9.patch'
+$workshopPatch = Join-Path $root 'patches/mono/workshop.patch'
+$workshopHeader = Join-Path $root 'patches/mono/workshop.h'
 $extractorPath = Join-Path $PSScriptRoot 'extract-android-mono-source.py'
 $recipe = Get-Content -LiteralPath $recipePath -Raw | ConvertFrom-Json
+if ((Get-FileHash -LiteralPath $workshopPatch -Algorithm SHA256).Hash -ne $recipe.workshopPatchSha256 -or
+    (Get-FileHash -LiteralPath $workshopHeader -Algorithm SHA256).Hash -ne $recipe.workshopHeaderSha256) {
+    throw 'Workshop Mono inputs differ from the pinned recipe.'
+}
 $recipeHash = (Get-FileHash -LiteralPath $recipePath -Algorithm SHA256).Hash
 $patchHash = (Get-FileHash -LiteralPath $patchPath -Algorithm SHA256).Hash
 $scriptHash = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash
@@ -72,6 +78,12 @@ if (-not (Test-Path -LiteralPath (Join-Path $source '.git'))) {
     if ($LASTEXITCODE) { throw 'Mono source indexing failed.' }
     & git -C $source apply --index $patchPath
     if ($LASTEXITCODE) { throw 'Pinned Mono source patch failed.' }
+    if ((& git -C $source write-tree) -ne $recipe.basePatchedSourceTree) { throw 'Base Mono source tree mismatch.' }
+    & git -C $source apply --index $workshopPatch
+    if ($LASTEXITCODE) { throw 'Workshop Mono patch failed.' }
+    Copy-Item -LiteralPath $workshopHeader -Destination (Join-Path $source 'src/mono/mono/mini/workshop.h')
+    & git -C $source add -- src/mono/mono/mini/workshop.h
+    if ($LASTEXITCODE) { throw 'Workshop Mono header staging failed.' }
 }
 function Test-SourceInputs {
     if ((& git -C $source write-tree) -ne $recipe.patchedSourceTree) { throw 'Pinned Mono patched source tree mismatch.' }
@@ -143,6 +155,7 @@ $manifest = [ordered]@{
     buildId = $buildId; source = $recipe.source; commit = $recipe.commit; version = $recipe.version
     patchedSourceTree = $recipe.patchedSourceTree; sourceArchiveSha256 = $recipe.sourceArchiveSha256
     recipeSha256 = $recipeHash; patchSha256 = $patchHash; buildScriptSha256 = $scriptHash; extractorSha256 = $extractorHash
+    workshopPatchSha256 = $recipe.workshopPatchSha256; workshopHeaderSha256 = $recipe.workshopHeaderSha256
     coreLibSha256 = $recipe.coreLibSha256; ndk = $recipe.ndk; python = $recipe.python
     cmake = $recipe.cmake.version; ninja = $recipe.ninja.version; flags = $allFlags; libraries = $nativeHashes
 }

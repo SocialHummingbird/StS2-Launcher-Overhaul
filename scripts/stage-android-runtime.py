@@ -6,6 +6,8 @@ import subprocess
 import sys
 from zipfile import ZipFile, ZIP_DEFLATED
 
+from android_mono import stage_runtime
+
 here = Path(__file__).resolve().parent
 root = here.parent
 cache = root / "tmp/godot-wss"
@@ -43,4 +45,5 @@ with ZipFile(apk) as src:
             src.extract(name, stage)
 for name in ("STS2Mobile.dll", "SteamKit2.dll"):
     (stage / "assets/dotnet_bcl" / name).unlink()
-print("Verified and staged the v0.2.452 runtime and SteamKit2 3.4.0 source.")
+stage_runtime(stage)
+print("Staged the verified v0.2.452 base with updated Mono and SteamKit2 3.4.0 source.")

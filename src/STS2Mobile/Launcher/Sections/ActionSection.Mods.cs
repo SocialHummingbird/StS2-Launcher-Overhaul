@@ -9,15 +9,28 @@ using System;
 namespace STS2Mobile.Launcher.Sections;
 internal sealed partial class ActionSection
 {
+    private readonly Theme _modSwitchTheme = new();
+
+    private void ConfigureModSwitches(float scale)
+    {
+        var on = LauncherIcons.Switch(true, scale);
+        var off = LauncherIcons.Switch(false, scale);
+        _modSwitchTheme.SetIcon("checked", "CheckButton", on);
+        _modSwitchTheme.SetIcon("unchecked", "CheckButton", off);
+        _modSwitchTheme.SetIcon("checked_disabled", "CheckButton", on);
+        _modSwitchTheme.SetIcon("unchecked_disabled", "CheckButton", off);
+    }
+
     private sealed class ModRowControls
     {
-        internal ModRowControls(PanelContainer container, Label title, Label source, Label runtimeResult, CheckButton enabledToggle)
+        internal ModRowControls(PanelContainer container, Label title, Label source, Label runtimeResult, CheckButton enabledToggle, Label lockedState)
         {
             Container = container;
             Title = title;
             Source = source;
             RuntimeResult = runtimeResult;
             EnabledToggle = enabledToggle;
+            LockedState = lockedState;
         }
 
         internal PanelContainer Container { get; }
@@ -25,6 +38,7 @@ internal sealed partial class ActionSection
         internal Label Source { get; }
         internal Label RuntimeResult { get; }
         internal CheckButton EnabledToggle { get; }
+        internal Label LockedState { get; }
         internal string Key { get; set; }
         internal bool CanChange { get; set; }
     }
@@ -125,10 +139,15 @@ internal sealed partial class ActionSection
             row.Title.Text = title;
             row.Source.Text = source;
             row.RuntimeResult.Text = result;
-            row.EnabledToggle.ButtonPressed = mod.Enabled;
+            row.EnabledToggle.Visible = mod.CanChange;
+            row.EnabledToggle.SetPressedNoSignal(mod.Enabled);
+            row.EnabledToggle.Text = mod.Enabled ? "Enabled" : "Disabled";
             row.EnabledToggle.AccessibilityName = title;
             var detail = PresentationText(mod.Detail, result);
-            row.EnabledToggle.AccessibilityDescription = $"{(mod.Enabled ? "Enabled" : "Disabled")} for Modded mode. " + $"{source}. {result}. {detail}";
+            row.EnabledToggle.AccessibilityDescription = $"{row.EnabledToggle.Text} for Modded mode. {source}. {result}. {detail}";
+            row.LockedState.Visible = !mod.CanChange;
+            row.LockedState.Text = mod.LockedState;
+            row.LockedState.AccessibilityDescription = $"{title}. {source}. {result}. {detail}";
             row.Container.TooltipText = detail;
             index++;
         }
@@ -145,6 +164,8 @@ internal sealed partial class ActionSection
             var panel = new PanelContainer
             {
                 Name = "ModRow",
+                // Let the enclosing ScrollContainer receive drags over the card.
+                MouseFilter = Control.MouseFilterEnum.Pass,
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 Visible = false,
             };
@@ -183,13 +204,20 @@ internal sealed partial class ActionSection
             var enabledToggle = new CheckButton
             {
                 Name = "ModEnabledToggle",
-                Text = "Enabled",
+                MouseFilter = Control.MouseFilterEnum.Pass,
                 ToggleMode = true,
                 FocusMode = Control.FocusModeEnum.All,
             };
             enabledToggle.AddThemeFontSizeOverride(LauncherComponentTheme.FontSize, LauncherViewLayoutMetrics.ScaleInt(_compact ? 13 : 14, _scale));
             enabledToggle.Pressed += () => ToggleModAtIndex(slot);
             header.AddChild(enabledToggle);
+            var lockedState = new StyledLabel("", _scale, fontSize: _compact ? 13 : 14)
+            {
+                Name = "ModLockedState",
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+            };
+            lockedState.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherComponentTheme.CyanAccent);
+            header.AddChild(lockedState);
             var source = new StyledLabel("", _scale, fontSize: _compact ? 11 : 12, align: HorizontalAlignment.Left)
             {
                 Name = "ModSource",
@@ -205,7 +233,7 @@ internal sealed partial class ActionSection
             runtimeResult.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherComponentTheme.TextSecondary);
             content.AddChild(runtimeResult);
             _modsList.AddChild(panel);
-            _modRows.Add(new ModRowControls(panel, title, source, runtimeResult, enabledToggle));
+            _modRows.Add(new ModRowControls(panel, title, source, runtimeResult, enabledToggle, lockedState));
         }
     }
 
@@ -213,6 +241,7 @@ internal sealed partial class ActionSection
     {
         LauncherModLastLaunchState.LoadedLastLaunch => "Loaded last launch",
         LauncherModLastLaunchState.LoadedWithErrors => "Loaded with errors last launch",
+        LauncherModLastLaunchState.AssemblyFailed => "DLL failed to initialize last launch. Check for a compatible update.",
         LauncherModLastLaunchState.Failed => "Failed last launch",
         LauncherModLastLaunchState.Skipped => "Skipped last launch",
         LauncherModLastLaunchState.NotRun => "Not run last launch",
@@ -292,6 +321,7 @@ internal sealed partial class ActionSection
         var modsList = new VBoxContainer
         {
             Name = "ModsList",
+            Theme = _modSwitchTheme,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
         };
         modsList.AddThemeConstantOverride("separation", Math.Max(3, (int)(4 * scale)));

@@ -120,6 +120,10 @@ internal static class ModLoaderPatches
             {
                 __1 ??= new ModSettings();
                 __1.PlayerAgreedToModLoading = true;
+#if ISOLATED_LAUNCHER
+                _traceWorkshop = Steam.TrialModTrace.Enable(_harmony,
+                    () => Scripts.Value is { Active: true } scope ? scope.WorkshopId : null);
+#endif
             }
             __state = new LoadScope(prepared, __1);
             _current = __state;
@@ -256,14 +260,37 @@ internal static class ModLoaderPatches
         if (current?.Bindings.ContainsKey(__0) != true) return;
         __state = new ScriptScope(current.Prepared.Plan.Roots, Scripts.Value);
         Scripts.Value = __state;
+#if ANDROID_NATIVE_WSS
+        __state.WorkshopId = current.Bindings[__0].Source.WorkshopId;
+#endif
+#if ISOLATED_LAUNCHER
+        if (_traceWorkshop && current.Bindings[__0].Source.WorkshopId is ulong id)
+        {
+            __state.LoadingMod = __0;
+            PatchHelper.Log($"[Playtest] Workshop {id} loading");
+        }
+#endif
     }
     private static Exception ModLoadFinalizer(Exception __exception, ScriptScope __state)
     {
+#if ANDROID_NATIVE_WSS
+        if (__exception == null && __state?.ManagerAssembly != null)
+            ManagerStartup.AfterLoad(__state.ManagerAssembly);
+#endif
         if (__state != null) { __state.Active = false; Scripts.Value = __state.Parent; }
+#if ISOLATED_LAUNCHER
+        if (__state?.LoadingMod != null && __state.WorkshopId is ulong id)
+            PatchHelper.Log($"[Playtest] Workshop {id} state={__state.LoadingMod.state} errors={__state.LoadingMod.errors?.Count ?? 0} exception={__exception?.GetType().Name ?? "none"}");
+#endif
         return __exception;
     }
     private static void AssemblyLoadedPostfix(Assembly __result)
     {
+#if ANDROID_NATIVE_WSS
+        if (Scripts.Value is { Active: true, WorkshopId: 3788556097 } scope
+            && __result.GetName().Name == "ModLaunchManager")
+            scope.ManagerAssembly = __result;
+#endif
         if (IsSelectedScriptAssembly(__result)) Godot.Bridge.ScriptManagerBridge.LookupScriptsInAssembly(__result);
     }
     private static bool IsSelectedScriptAssembly(Assembly assembly)
@@ -330,8 +357,18 @@ internal static class ModLoaderPatches
         internal int Completed;
         internal LoadScope(PreparedLaunch prepared, ModSettings settings) { Prepared = prepared; Settings = settings; }
     }
+#if ISOLATED_LAUNCHER
+    private static bool _traceWorkshop;
+#endif
     private sealed class ScriptScope
     {
+#if ANDROID_NATIVE_WSS
+        internal ulong? WorkshopId;
+        internal Assembly ManagerAssembly;
+#endif
+#if ISOLATED_LAUNCHER
+        internal Mod LoadingMod;
+#endif
         internal readonly IReadOnlyList<string> Roots;
         internal readonly ScriptScope Parent;
         internal volatile bool Active = true;

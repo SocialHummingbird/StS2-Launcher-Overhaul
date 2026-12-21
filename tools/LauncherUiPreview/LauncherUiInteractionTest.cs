@@ -121,6 +121,44 @@ internal static class LauncherUiInteractionTest
         }
     }
 
+    private static async Task AssertKeyboardScrollingAsync(LauncherView view, Control root)
+    {
+        async Task Settle()
+        {
+            for (var frame = 0; frame < 5; frame++)
+                await root.ToSignal(root.GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+
+        view.HideAllSections();
+        view.ShowCodePrompt(false);
+        await Settle();
+        var input = Descendants<LineEdit>(root).Single(IsLiveAndVisible);
+        var scroll = FindUniqueVisibleNamed<ScrollContainer>(root, "LauncherPrimaryScroll");
+        input.GrabFocus();
+        await Settle();
+        var header = view.BrandBounds.Position;
+        var start = input.GetGlobalRect();
+        var originalRange = scroll.GetVScrollBar().MaxValue;
+        view.ApplyKeyboardInset(120);
+        await Settle();
+        Expect(header.IsEqualApprox(view.BrandBounds.Position), "Opening the keyboard displaced the launcher header.");
+        Expect(start.Position.IsEqualApprox(input.GetGlobalRect().Position), "An already visible field jumped.");
+        foreach (var height in new[] { 889f, root.Size.Y - start.End.Y + 32f })
+        {
+            view.ApplyKeyboardInset(height);
+            await Settle();
+            var field = input.GetGlobalRect();
+            Expect(header.IsEqualApprox(view.BrandBounds.Position), "Keyboard moved the entire launcher.");
+            Expect(field.Position.Y >= scroll.GetGlobalRect().Position.Y && field.End.Y <= root.Size.Y - height,
+                $"Keyboard obscured the input at {field} with visible bottom {root.Size.Y - height}.");
+        }
+        view.ApplyKeyboardInset(0);
+        await Settle();
+        Expect(Math.Abs(originalRange - scroll.GetVScrollBar().MaxValue) < 1,
+            "Closing the keyboard left excess scroll space.");
+        GD.Print("KEYBOARD_SCROLL_OK");
+    }
+
     internal static async Task AssertTabletModsScrollingAsync(Node host)
     {
         foreach (var scale in new[] { 2f, 3f })
@@ -150,6 +188,9 @@ internal static class LauncherUiInteractionTest
                 AssertDashboardGeometry(root);
                 Expect(Descendants<CheckButton>(FindUniqueVisibleNamed<Control>(root, "HomeWorkshopRows"))
                     .Count(IsLiveAndVisible) == 4, "Fold shortcuts must leave the full list on Mods.");
+                var dependency = FindUniqueVisibleNamed<CheckButton>(root, "HomeMod1");
+                Expect(dependency.Disabled && dependency.ButtonPressed && dependency.Text.Contains("Required"),
+                    "Home must explain why a required mod is on and locked.");
                 var firstSwitch = FindUniqueVisibleNamed<CheckButton>(root, "HomeMod0");
                 foreach (var state in new[] { "checked", "unchecked", "checked_disabled", "unchecked_disabled" })
                 {
@@ -175,6 +216,7 @@ internal static class LauncherUiInteractionTest
                     "Unfolding did not restore the Workshop column and launch mode.");
                 GD.Print($"MODS_SCROLL_TABLET_SCALE={scale}");
                 await AssertModsScrollAfterListGrowthAsync(view, root);
+                await AssertKeyboardScrollingAsync(view, root);
 
                 async Task Resize(Vector2I newSize)
                 {
@@ -211,6 +253,16 @@ internal static class LauncherUiInteractionTest
         var bar = scroll.GetVScrollBar();
         var lastToggle = Descendants<CheckButton>(FindUniqueVisibleNamed<Control>(root, "ModsList"))
             .Where(toggle => IsLiveAndVisible(toggle) && toggle.Name == "ModEnabledToggle").Last();
+        var homeSwitch = Descendants<CheckButton>(root).First(toggle => toggle.Name == "HomeMod0");
+        foreach (var state in new[] { "checked", "unchecked" })
+            Expect(lastToggle.GetThemeIcon(state).GetSize() == homeSwitch.GetThemeIcon(state).GetSize(),
+                $"The Mods {state} switch must scale like its Home shortcut.");
+        var locked = Descendants<Label>(FindUniqueVisibleNamed<Control>(root, "ModsList"))
+            .Where(label => IsLiveAndVisible(label) && label.Name == "ModLockedState").ToArray();
+        Expect(locked.Any(label => label.Text == "Enabled · Required"),
+            "An automatically enabled dependency must explain why its switch is locked.");
+        Expect(locked.Any(label => label.Text == "Unavailable"),
+            "A missing package must be distinguishable from a disabled mod.");
         GD.Print("MODS_SCROLL_AFTER_GROWTH=" + Geometry());
         Expect(bar.MaxValue > bar.Page, "The overflow fixture must create an actual vertical scroll range: " + Geometry());
 
@@ -218,6 +270,62 @@ internal static class LauncherUiInteractionTest
         await Frames(4);
         Expect(scroll.ScrollVertical > 0 && scroll.GetGlobalRect().Intersects(lastToggle.GetGlobalRect()),
             "A newly appended mod must become visible through the existing scrollbar: " + Geometry());
+
+        // Godot's ScrollContainer handles touch through emulated left-button drags.
+        // Start on a mod, not on the scrollbar or the empty header.
+        var emulate = Input.EmulateTouchFromMouse;
+        try
+        {
+            Input.EmulateTouchFromMouse = true;
+            var tap = lastToggle.GetGlobalRect().GetCenter();
+            var tapCount = 0;
+            void CountPress() => tapCount++;
+            lastToggle.Pressed += CountPress;
+            for (var press = 0; press < 2; press++)
+            {
+                foreach (var down in new[] { true, false })
+                {
+                    root.GetViewport().PushInput(new InputEventMouseButton
+                    {
+                        Position = tap, GlobalPosition = tap, ButtonIndex = MouseButton.Left, Pressed = down,
+                    }, true);
+                    await Frames(2);
+                }
+                Expect(tapCount == press + 1, "A tap on the scrolled mod switch must activate it once: " + Geometry());
+            }
+            lastToggle.Pressed -= CountPress;
+            var lastRow = Descendants<PanelContainer>(FindUniqueVisibleNamed<Control>(root, "ModsList"))
+                .Last(row => IsLiveAndVisible(row) && row.Name == "ModRow");
+            foreach (var target in new Control[] { lastRow, lastToggle })
+            {
+                scroll.ScrollVertical = (int)(bar.MaxValue - bar.Page);
+                await Frames(3);
+                var start = target.GetGlobalRect().GetCenter();
+                var delta = new Vector2(0, 48);
+                var before = scroll.ScrollVertical;
+                var viewport = root.GetViewport();
+                viewport.PushInput(new InputEventMouseButton
+                {
+                    Position = start, GlobalPosition = start, ButtonIndex = MouseButton.Left, Pressed = true,
+                }, true);
+                for (var step = 1; step <= 2; step++)
+                {
+                    var pos = start + step * delta;
+                    viewport.PushInput(new InputEventMouseMotion
+                    {
+                        Position = pos, GlobalPosition = pos, Relative = delta, ButtonMask = MouseButtonMask.Left,
+                    }, true);
+                    await Frames(2);
+                }
+                viewport.PushInput(new InputEventMouseButton
+                {
+                    Position = start + 2 * delta, GlobalPosition = start + 2 * delta, ButtonIndex = MouseButton.Left, Pressed = false,
+                }, true);
+                Expect(scroll.ScrollVertical < before, $"Dragging {target.Name} must scroll the list: " + Geometry());
+                Expect(!lastToggle.ButtonPressed, "Scrolling over a disabled mod must leave it off.");
+            }
+        }
+        finally { Input.EmulateTouchFromMouse = emulate; }
 
         scroll.ScrollVertical = 0;
         await Frames(3);
@@ -325,10 +433,10 @@ internal static class LauncherUiInteractionTest
         var names = new[] { "ARAM: Mayhem", "BaseLib", "Import Vanilla Saves", "Quick Restart 2", "CookieCursor", "FixtureCrypto" };
         var mods = names.Take(count).Select((name, index) => new LauncherModPresentationItem(
             "scroll-fixture:" + index, "scroll-fixture-" + index, name,
-            index < 4 ? "Workshop" : "Manual", true, index < 4, true,
+            index < 4 ? "Workshop" : "Manual", index != 4, index < 4, index is not (1 or 4),
             LauncherModLastLaunchState.NotTestedYet, false, "Scroll geometry fixture.")).ToArray();
         return new LauncherModsPresentation(LauncherModPlayMode.Modded, "scroll-fixture", LauncherModsPresentationState.PendingSaveNamespaceLabel,
-            mods, mods.Length, mods.Count(mod => mod.Enabled), false);
+            mods, mods.Count(mod => mod.Installed), mods.Count(mod => mod.Enabled), false);
     }
 
     private static void AssertSameFramePreparationHandoff(LauncherView view)
@@ -491,6 +599,10 @@ internal static class LauncherUiInteractionTest
             enabled: true,
             "Loaded with errors last launch"
         );
+        view.SetModsPresentation(ImporterPresentation("preview-assembly-failure", enabled: true,
+            LauncherModLastLaunchState.AssemblyFailed, stale: false, nativeIsRunningModded: true));
+        AssertModsPresentation(root, "Uses Modded saves \u00B7 1 mod enabled",
+            LauncherModPlayMode.Modded, enabled: true, "DLL failed to initialize last launch. Check for a compatible update.");
         view.SetModsPresentation(FailedModdedPresentation());
         AssertModsPresentation(
             root,
@@ -1645,7 +1757,7 @@ internal static class LauncherUiInteractionTest
             .Where(toggle => IsLiveAndVisible(toggle) && toggle.Name == "ModEnabledToggle")
             .ToArray();
         Expect(toggles.Length == 1, "The representative mod did not expose one Enabled toggle.");
-        Expect(toggles[0].Text == "Enabled", "The mod toggle was not labelled directly.");
+        Expect(toggles[0].Text == (enabled ? "Enabled" : "Disabled"), "The toggle label does not match the current selection.");
         Expect(toggles[0].ButtonPressed == enabled, "The Enabled toggle did not reflect persisted selection.");
     }
 
