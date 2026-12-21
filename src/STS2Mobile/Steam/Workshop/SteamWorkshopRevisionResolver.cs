@@ -19,10 +19,13 @@ internal static class SteamWorkshopRevisionResolver
             throw new InvalidOperationException("Steam did not return successful complete Workshop item details");
         if (detail.consumer_appid != 0 && detail.consumer_appid != SteamGameApp.AppId)
             throw new InvalidOperationException("Steam returned Workshop content for a different game");
-        if (info == null || info.published_file_id != detail.publishedfileid
-            || info.time_updated == 0 || info.time_updated != detail.time_updated
-            || (info.revision != detail.revision && !SameCurrentDepot(detail, info)))
-            throw new InvalidOperationException("Steam Workshop details and item information do not describe one coherent revision; retry preparation");
+        if (info == null || info.published_file_id != detail.publishedfileid)
+            throw new InvalidOperationException("Steam did not return matching Workshop item information");
+        if (info.time_updated == 0 || info.time_updated != detail.time_updated)
+            throw new InvalidOperationException("Steam Workshop update timestamps disagree; retry preparation");
+        var currentDepotAlias = info.revision != detail.revision;
+        if (currentDepotAlias && !SameCurrentDepot(detail, info))
+            throw new InvalidOperationException("Steam Workshop revision labels disagree without a verified current depot; retry preparation");
         if (info.manifest_id == ulong.MaxValue)
             throw new InvalidOperationException("Steam returned an invalid Workshop manifest id");
 
@@ -31,7 +34,7 @@ internal static class SteamWorkshopRevisionResolver
             throw new InvalidOperationException("Steam Workshop details content handle and depot manifest disagree; retry preparation");
         if (info.manifest_id == 0 && hcontent == 0 && string.IsNullOrWhiteSpace(detail.file_url))
             throw new InvalidOperationException("Steam did not expose a content identity or download source for this Workshop revision");
-        if (!SameSnapshots(detail.author_snapshots, info.author_snapshots))
+        if (!currentDepotAlias && !SameSnapshots(detail.author_snapshots, info.author_snapshots))
             throw new InvalidOperationException("Steam author snapshot metadata changed between complete details and item information; retry preparation");
 
         var branch = SteamGameBranch.Normalize(gameBranch);
@@ -68,6 +71,10 @@ internal static class SteamWorkshopRevisionResolver
             }
             if (selected == null)
                 throw new InvalidOperationException($"Steam did not expose a Workshop revision compatible with game branch '{branch}'");
+            // GetItemInfo can omit the entire history for an ApprovedSnapshot
+            // (The Fool). Only the current depot was confirmed by both calls.
+            if (currentDepotAlias && selected.manifestid != info.manifest_id)
+                throw new InvalidOperationException("Steam did not confirm the selected historical Workshop snapshot; retry preparation");
             selectedManifest = selected.manifestid;
             selectedTimestamp = selected.timestamp;
             selectionKind = snapshots.Contains(selected) ? "author-snapshot" : "implicit-current";
@@ -108,7 +115,9 @@ internal static class SteamWorkshopRevisionResolver
             && detail.consumer_appid == SteamGameApp.AppId
             && info.manifest_id is not (0 or ulong.MaxValue)
             && detail.hcontent_file == info.manifest_id
-            && detail.author_snapshots.Count == 0 && info.author_snapshots.Count == 0;
+            && info.author_snapshots.Count == 0
+            && (detail.author_snapshots.Count == 0
+                || detail.author_snapshots.Any(snapshot => snapshot.manifestid == info.manifest_id));
 
     internal static string BranchOrderProvenance(SteamWorkshopBranchOrder branchOrder)
         => branchOrder == null ? "branch-order-unavailable"

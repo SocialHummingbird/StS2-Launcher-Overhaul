@@ -5,6 +5,8 @@ import subprocess
 import sys
 from zipfile import ZipFile
 
+import android_mono
+
 apk, tools = map(Path, sys.argv[1:3])
 version, code = sys.argv[3:]
 reference = Path("tmp/godot-wss/release.apk")
@@ -37,7 +39,10 @@ with ZipFile(apk) as z, ZipFile(reference) as baseline:
         return {n for n in archive.namelist() if n.startswith(("lib/", "assets/dotnet_bcl/"))}
 
     require(bundled(z) == bundled(baseline), "runtime file list changed")
+    android_mono.verify_apk(z, baseline)
     for name in bundled(z) | {"assets/bootstrap.pck"}:
+        if name in (android_mono.library, android_mono.metadata):
+            continue  # Verified against the source recipe above.
         if name in {"assets/dotnet_bcl/STS2Mobile.dll", "assets/dotnet_bcl/SteamKit2.dll"}:
             expected = (Path("android") / name).read_bytes()
         else:
@@ -48,13 +53,16 @@ with ZipFile(apk) as z, ZipFile(reference) as baseline:
     kit = z.read("assets/dotnet_bcl/SteamKit2.dll")
     dex = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
     for feature in (b"GodotSocketClient", b"AndroidWssDirectory", b"LauncherBranchScan",
-                    b"SameCurrentDepot", b"set_LoginID", b"BaseLibCharacterSelect"):
+                    b"SameCurrentDepot", b"set_LoginID", b"BaseLibCharacterSelect", b"ManagerStartup",
+                    b"ResumeSelection", b"PollSteamLoginCredentialResult"):
         require(feature in launcher, f"missing {feature!r}")
     for feature in (b"NativeSocketClient", b"EnvelopeEncryptedConnection"):
         require(feature in kit, f"missing {feature!r}")
-    for feature in (b"AndroidLauncherUpdater;", b"SteamWebSocketBridge;"):
+    for feature in (b"AndroidLauncherUpdater;", b"SteamWebSocketBridge;", b"GameProcessHome;",
+                    b"SteamLoginKeyboard;", b"SteamLoginHandoff;"):
         require(feature in dex, f"missing {feature!r}")
-    for hook in (b"TrialGameplayStore", b"TraceModHooks", b"DownloadValidationRunner",
+    for hook in (b"TrialGameplayStore", b"TrialModTrace", b"TraceModHooks", b"FoldFixture",
+                 b"_nativeCredentialPollsRemaining", b"DownloadValidationRunner",
                  b"CloudUploadValidation", b"CloudOwnedCleanup", b"CloudPreservedFile",
                  b"BridgeCryptoValidation", b"ValidationStag", b"ValidationDataRoot"):
         require(hook not in launcher, f"managed test hook {hook!r}")

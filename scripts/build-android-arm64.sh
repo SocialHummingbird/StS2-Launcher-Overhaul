@@ -12,7 +12,7 @@ if [[ -e android/libs/release || -e android/assets || -e "$references" ]]; then
     echo 'Use a clean checkout. Refusing to replace existing runtime inputs.' >&2
     exit 1
 fi
-python3 scripts/stage-android-runtime.py
+python3 -B scripts/stage-android-runtime.py
 mkdir -p android/libs/release "$references"
 cp -a tmp/android-runtime/assets android/
 cp -a tmp/android-runtime/lib/arm64-v8a android/libs/release/
@@ -30,7 +30,7 @@ dotnet tools/SteamKitAndroidPatch/bin/Release/net9.0/SteamKitAndroidPatch.dll \
 apk="android/build/outputs/apk/mono/release/StS2Launcher-v$version.apk"
 "$tools/zipalign" -c -P 16 4 "$apk"
 pwsh -NoProfile -File scripts/verify-android-apk.ps1 -ApkPath "$apk" -Abi arm64-v8a
-python3 scripts/verify-android-arm64.py "$apk" "$tools" "$version" "$code"
+python3 -B scripts/verify-android-arm64.py "$apk" "$tools" "$version" "$code"
 # Check the compiled Cloud policy without starting the game or contacting Steam.
 pwsh -NoProfile -Command '
     $ErrorActionPreference = "Stop"

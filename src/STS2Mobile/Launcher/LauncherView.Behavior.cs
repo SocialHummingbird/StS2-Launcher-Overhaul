@@ -6,7 +6,6 @@ internal sealed partial class LauncherView
 {
     internal void UpdateViewportSize(Vector2 viewportSize)
     {
-        _panelBaseY = _panel.Position.Y + _keyboardOffset;
         _panel.UpdateSizeFromViewport(viewportSize, _profile.PanelHeightRatio);
         UpdateDashboardLayout(viewportSize);
         UpdateCompactStickyTaskHeader(viewportSize);
@@ -49,50 +48,61 @@ internal sealed partial class LauncherView
     {
         if (!DisplayServer.HasFeature(DisplayServer.Feature.VirtualKeyboard))
             return;
-        var kbHeight = DisplayServer.VirtualKeyboardGetHeight();
-        if (kbHeight > 0)
+        var height = DisplayServer.VirtualKeyboardGetHeight();
+        if (height <= 0 && _keyboardFocusScrollTarget == null)
+            return;
+        var windowHeight = DisplayServer.WindowGetSize().Y;
+        var scale = windowHeight > 0 ? _parent.GetViewport().GetVisibleRect().Size.Y / windowHeight : 1f;
+        ApplyKeyboardInset(height * scale);
+    }
+
+    internal void ApplyKeyboardInset(float height)
+    {
+        var viewport = _parent.GetViewport();
+        var field = height > 0 ? viewport.GuiGetFocusOwner() as LineEdit : null;
+        if (field != null && !PrimaryScroll.IsAncestorOf(field))
+            field = null;
+        var bounds = PrimaryScroll.GetGlobalRect();
+        var keyboardTop = viewport.GetVisibleRect().End.Y - height;
+        var overlap = field == null ? 0 : Mathf.CeilToInt(Math.Max(0, bounds.End.Y - keyboardTop));
+        if (field == _keyboardFocusScrollTarget && overlap == _keyboardOverlap)
+            return;
+
+        // Give the last field room to scroll, keeping the shell and header anchored.
+        _keyboardFocusScrollTarget = field;
+        _keyboardOverlap = overlap;
+        var frame = PrimaryScroll.GetChild<MarginContainer>(0);
+        if (overlap == 0)
         {
-            var windowSize = DisplayServer.WindowGetSize();
-            var vpSize = _parent.GetViewport()?.GetVisibleRect().Size ?? new Vector2(1920, 1080);
-            var scale = windowSize.Y > 0 ? vpSize.Y / windowSize.Y : 1f;
-            var maxOffset = Math.Max(0f, vpSize.Y * 0.42f);
-            _keyboardOffset = Math.Min(kbHeight * scale * 0.85f, maxOffset);
-            _panel.Position = new Vector2(_panel.Position.X, _panelBaseY - _keyboardOffset);
-            ScrollFocusedInputAboveKeyboard();
+            frame.RemoveThemeConstantOverride("margin_bottom");
             return;
         }
 
-        _keyboardOffset = 0f;
-        _keyboardFocusScrollTarget = null;
-        _keyboardFocusScrollOffset = -1f;
-        _panel.Position = new Vector2(_panel.Position.X, _panelBaseY);
-    }
-
-    private void ScrollFocusedInputAboveKeyboard()
-    {
-        var focusOwner = _parent.GetViewport()?.GuiGetFocusOwner();
-        if (focusOwner == null || !PrimaryScroll.IsAncestorOf(focusOwner))
-            return;
-        if (focusOwner == _keyboardFocusScrollTarget && Math.Abs(_keyboardFocusScrollOffset - _keyboardOffset) < 1f)
-            return;
-        _keyboardFocusScrollTarget = focusOwner;
-        _keyboardFocusScrollOffset = _keyboardOffset;
-        Callable.From(() =>
+        var padding = LauncherViewLayoutMetrics.ScaleInt(8, _scale);
+        frame.AddThemeConstantOverride("margin_bottom", overlap + padding);
+        // ScrollContainer clamps against the old range until the next layout pass.
+        _parent.GetTree().Connect(SceneTree.SignalName.ProcessFrame, Callable.From(() =>
         {
-            if (!GodotObject.IsInstanceValid(PrimaryScroll) || !GodotObject.IsInstanceValid(focusOwner) || !PrimaryScroll.IsInsideTree() || !focusOwner.IsInsideTree())
-            {
+            if (!GodotObject.IsInstanceValid(field) || !field.IsInsideTree() || !field.HasFocus()
+                || _keyboardFocusScrollTarget != field || _keyboardOverlap != overlap)
                 return;
-            }
 
-            PrimaryScroll.EnsureControlVisible(focusOwner);
-        }).CallDeferred();
+            var rect = field.GetGlobalRect();
+            var top = PrimaryScroll.GetGlobalRect().Position.Y;
+            var delta = Math.Min(rect.Position.Y - top, Math.Max(0, rect.End.Y + padding - keyboardTop));
+            PrimaryScroll.ScrollVertical += Mathf.CeilToInt(delta);
+        }), (uint)GodotObject.ConnectFlags.OneShot);
     }
 
     private void DismissKeyboard(InputEvent ev)
     {
         if (ev is InputEventMouseButton { Pressed: true } or InputEventScreenTouch { Pressed: true })
         {
-            _parent.GetViewport()?.GuiReleaseFocus();
+            // A scrollable switch also forwards its press to this background.
+            // Dropping button focus here cancels the tap before the release.
+            var viewport = _parent.GetViewport();
+            if (viewport?.GuiGetFocusOwner() is LineEdit or TextEdit)
+                viewport.GuiReleaseFocus();
             if (OperatingSystem.IsAndroid())
             {
                 try

@@ -227,6 +227,7 @@ internal sealed partial class ActionSection : VBoxContainer
     internal ActionSection(float scale, bool compact = false, bool compactStackedActionRows = false)
     {
         _scale = scale;
+        ConfigureModSwitches(scale);
         _compact = compact;
         _compactStackedActionRows = compactStackedActionRows;
         LauncherSectionSetup.ConfigureHiddenSection(this, scale, "Play", "Launch the game, choose a version, and manage mods.", LauncherComponentTheme.OrangeHot, compact, "Play safely");

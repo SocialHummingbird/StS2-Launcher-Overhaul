@@ -8,8 +8,8 @@ permissions:
 
 env:
   # MSBuild treats a generic VERSION variable as the managed assembly version.
-  APK_VERSION: '0.2.453'
-  APK_VERSION_CODE: '453001'
+  APK_VERSION: '0.2.454'
+  APK_VERSION_CODE: '454001'
   SIGNER: FD0E3D5ACF435C1D23BFC5C426E99AA9EB5808619FF1FC214FFCA99CFAC7E57A
 
 jobs:
@@ -30,6 +30,17 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.114'
+      - name: Prepare pinned Mono build tools
+        run: |
+          set -euo pipefail
+          ndk=28.1.13356709
+          if [[ ! -f "$ANDROID_HOME/ndk/$ndk/source.properties" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk"
+          fi
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
+          python3 -m venv "$RUNNER_TEMP/mono-tools"
+          "$RUNNER_TEMP/mono-tools/bin/python" -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-android-mono.txt
+          echo "$RUNNER_TEMP/mono-tools/bin" >> "$GITHUB_PATH"
       - name: Build and verify ARM64 launcher
         env:
           DOTNET_ROLL_FORWARD: Major

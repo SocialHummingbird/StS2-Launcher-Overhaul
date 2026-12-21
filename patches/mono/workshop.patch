@@ -1,0 +1,51 @@
+diff --git a/src/mono/mono/mini/method-to-ir.c b/src/mono/mono/mini/method-to-ir.c
+index b58fcb2..278ff5d 100644
+--- a/src/mono/mono/mini/method-to-ir.c
++++ b/src/mono/mono/mini/method-to-ir.c
+@@ -25,6 +25,7 @@
+ #include <unistd.h>
+ #endif
+ 
++#include "workshop.h"
+ #include <math.h>
+ #include <string.h>
+ #include <ctype.h>
+@@ -5801,6 +5802,12 @@ try_prepare_objaddr_callvirt_optimization (MonoCompile *cfg, guchar *next_ip, gu
+ 		iface_method_sig->generic_param_count == 0))
+ 		return NULL;
+ 
++	/* These builds pass a more specific receiver through System.Object.
++	 * Keep callvirt rather than resolving the target against Object. */
++	if (klass == mono_defaults.object_class && iface_method->klass != klass &&
++	    sts2_workshop_module (m_class_get_image (method->klass)->guid))
++		return NULL;
++
+ 	if (!check_get_virtual_method_assumptions (klass, iface_method))
+ 		return NULL;
+ 
+@@ -7243,6 +7250,25 @@ mono_method_to_ir (MonoCompile *cfg, MonoMethod *method, MonoBasicBlock *start_b
+ 		token = parameter.i32;
+ 		target = parameter.branch_target;
+ 
++		/* The forward walk hasn't seen an incoming edge yet. Allocate the
++		 * int32 slot that handle_stack_args will fill on the backedges.
++		 * Keep the ordinary stack checks and stloc lowering below. */
++		if (il_op == MONO_CEE_STLOC && sp == stack_start && cfg->cbb->cil_code == ip &&
++		    !cfg->cbb->in_scount && !cfg->cbb->in_stack && !cfg->compile_aot &&
++		    cfg->method == method && !method->dynamic && header->max_stack == 6 &&
++		    n >= 0 && n < header->num_locals && !m_type_is_byref (header->locals [n]) &&
++		    header->locals [n]->type == MONO_TYPE_I4 && end - ip >= 9 &&
++		    sts2_loop_store (m_class_get_image (method->klass)->guid, method->token,
++		                     header->code_size, GPTRDIFF_TO_UINT (ip - header->code), n, ip)) {
++			MonoInst stack_item = { 0 };
++			stack_item.type = STACK_I4;
++			cfg->cbb->in_stack = (MonoInst **)mono_mempool_alloc (cfg->mempool, sizeof (MonoInst *));
++			cfg->cbb->in_stack [0] = mono_compile_get_interface_var (cfg, 0, &stack_item);
++			cfg->cbb->in_scount = 1;
++			EMIT_NEW_TEMPLOAD (cfg, ins, cfg->cbb->in_stack [0]->inst_c0);
++			*sp++ = ins;
++		}
++
+ 		// Check stack size for push/pop except variable cases -- -1 like call/ret/newobj.
+ 		const int pushes = info->pushes;
+ 		const int pops = info->pops;

@@ -4,4 +4,6 @@ android/gradlew.bat text eol=crlf
 # Preserve patch bytes and the significant whitespace of unified-diff context.
 patches/harmony/android-net9.patch -text whitespace=-blank-at-eol,-space-before-tab
 patches/mono/android-net9.patch -text whitespace=-blank-at-eol,-space-before-tab
+patches/mono/workshop.patch -text whitespace=-blank-at-eol,-space-before-tab
+patches/mono/workshop.h text eol=lf
 tests/STS2Mobile.GameIdentityTests/Fixtures/WorkshopSubscriptions.NativePage*.bin binary

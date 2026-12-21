@@ -8,12 +8,16 @@ namespace STS2Mobile.Launcher;
 
 internal enum LauncherModLastLaunchState
 {
-    LoadedLastLaunch, LoadedWithErrors, Failed, Skipped, NotRun, NotTestedYet,
+    LoadedLastLaunch, LoadedWithErrors, Failed, Skipped, NotRun, NotTestedYet, AssemblyFailed,
 }
 
 internal sealed record LauncherModPresentationItem(string Key, string Id, string Title, string Source,
     bool Installed, bool Enabled, bool CanChange, LauncherModLastLaunchState LastLaunchState,
-    bool IsLastLaunchStale, string Detail);
+    bool IsLastLaunchStale, string Detail)
+{
+    // An installed, enabled selection is locked only when another mod requires it.
+    internal string LockedState => CanChange ? "" : Installed && Enabled ? "Enabled · Required" : "Unavailable";
+}
 
 internal sealed class LauncherModsPresentation
 {
@@ -134,6 +138,10 @@ internal static class LauncherModsPresentationState
 
     private static LauncherModLastLaunchState State(LauncherModLaunchResultDocumentItem[] results)
     {
+        // The game can report Loaded even when a DLL initializer threw.
+        if (results.Any(result => result.NativeErrors.Any(error =>
+                error.LocTable == "main_menu_ui" && error.LocEntryKey == "MOD_ERROR.ASSEMBLY_LOAD")))
+            return LauncherModLastLaunchState.AssemblyFailed;
         if (results.Length == 0 || results.All(result => result.NativeState is "None" or "NotRun")) return LauncherModLastLaunchState.NotRun;
         if (results.Any(result => result.NativeState != "Loaded" && !Skipped(result.NativeState) && result.NativeState is not ("None" or "NotRun"))) return LauncherModLastLaunchState.Failed;
         if (results.Any(result => result.NativeState == "Loaded"))

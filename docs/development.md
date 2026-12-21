@@ -168,7 +168,16 @@ Android builds use `-p:AndroidNativeWss=true`. The build wrapper runs [stage-and
 
 ### Linux ARM64 candidate
 
-In a clean checkout, run `scripts/build-android-arm64.sh 0.2.453 453001` with the .NET 10 SDK, .NET 9 runtime or `DOTNET_ROLL_FORWARD=Major`, JDK 17 or 21, Android SDK 35 and build tools 35.0.0 under `ANDROID_HOME`, PowerShell 7, Python 3.12+ and curl. The script reuses the hash-verified v0.2.452 native libraries, bootstrap and managed runtime. It rebuilds Android Java, STS2Mobile and SteamKit2, then checks the package, updater, Cloud policy and runtime. The output at `artifacts/android/unsigned.apk` is for signing only. Use a fresh checkout for another build.
+Start in a clean Linux x86-64 checkout with the .NET 10 SDK, .NET 9 runtime or `DOTNET_ROLL_FORWARD=Major`, JDK 17 or 21, Android SDK 35 and build tools 35.0.0 under `ANDROID_HOME`, PowerShell 7, Python 3.12+, Git, curl and a C11 compiler. Install NDK r28b in `$ANDROID_HOME/ndk/28.1.13356709` or point `ANDROID_NDK_ROOT` to that version.
+
+```bash
+python3 -m venv tmp/mono-tools
+source tmp/mono-tools/bin/activate
+python -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-android-mono.txt
+scripts/build-android-arm64.sh 0.2.454 454001
+```
+
+The release and isolated builds share the [Mono build](../scripts/android_mono.py) and [runtime recipe](../patches/mono/runtime.json). Both start with the verified v0.2.452 Godot and managed runtime. The build applies the Android and Workshop patches to the pinned .NET 9.0.7 source, checks the source tree and compares the ARM64 library with the tested SHA-256. The Windows helper applies the same patches. The Linux build also checks the APK contents, updater and Cloud policy after rebuilding Java, STS2Mobile and SteamKit2. The output at `artifacts/android/unsigned.apk` is for signing only. Use a fresh checkout for another build.
 
 The manual [Android release candidate workflow](../.github/workflows/android-release-candidate.yml) runs on `main`. A separate job uses the protected `android-local-signing` environment and checks the expected update certificate before and after signing. The workflow produces a signed ARM64 artifact and checksum. Before publishing, run `scripts/verify-android-update-compat.ps1` with the signed APK and the previous release APK, and verify the release source and checksum. Never commit signing files or upload them as artifacts.
 

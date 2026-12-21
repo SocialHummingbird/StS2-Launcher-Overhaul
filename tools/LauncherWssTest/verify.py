@@ -6,6 +6,9 @@ import subprocess
 import sys
 from zipfile import ZipFile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+import android_mono as mono
+
 apk = Path(sys.argv[1])
 tools = Path(sys.argv[2])
 here = Path(__file__).resolve().parent
@@ -25,7 +28,7 @@ subprocess.run([tools / "apksigner", "verify", apk], check=True)
 badging = aapt("badging", apk)
 manifest = aapt("xmltree", apk, "AndroidManifest.xml")
 require(f"package: name='{package}' " in badging, "wrong package")
-require("versionCode='452104' versionName='0.2.452-wss-test.4'" in badging, "wrong trial revision")
+require("versionCode='453108' versionName='0.2.453-wss-test.8'" in badging, "wrong trial revision")
 require("application-label:'StS2 Launcher WSS'" in badging, "wrong app name")
 require("launchable-activity: name='com.game.sts2launcher.LauncherActivity'" in badging, "wrong entry activity")
 require("native-code: 'arm64-v8a'" in badging, "wrong ABI")
@@ -39,7 +42,10 @@ require(permissions == {"android.permission." + name for name in
         ["INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", "CHANGE_WIFI_MULTICAST_STATE"]},
         "unexpected permissions")
 with ZipFile(apk) as z, ZipFile(here.parents[1] / "tmp/godot-wss/release.apk") as reference:
+    mono.verify_apk(z, reference)
     for name in reference.namelist():
+        if name == mono.library:
+            continue  # Verified against the shared native build above.
         if name.startswith(("lib/arm64-v8a/", "assets/dotnet_bcl/MonoMod.")) or name in (
                 "assets/bootstrap.pck", "assets/dotnet_bcl/0Harmony.dll",
                 "assets/dotnet_bcl/GodotSharp.dll", "assets/dotnet_bcl/System.Private.CoreLib.dll"):
@@ -48,12 +54,14 @@ with ZipFile(apk) as z, ZipFile(here.parents[1] / "tmp/godot-wss/release.apk") a
         path = "assets/dotnet_bcl/" + name
         require(z.read(path) == (here / ".stage" / path).read_bytes(), f"unstaged {name}")
     launcher = z.read("assets/dotnet_bcl/STS2Mobile.dll")
+    require(not any(name in launcher for name in (b"FoldFixture", b"PathTrial", b"ShapeProbe", b"StackTrial")),
+            "temporary device diagnostics in launcher")
     kit = z.read("assets/dotnet_bcl/SteamKit2.dll")
     require(all(name in launcher for name in [b"GodotSocketClient", b"AndroidWssDirectory",
         b"CreateStandaloneLauncher", b"LauncherController", b"SaveSyncService", b"SteamAuth",
         b"SteamWorkshop", b"LaunchPressed", b"get_CloudReadOnly", b"AppendTransportStatus",
         b"CheckCloudMethod", b"LauncherBranchScan", b"TrialGameplayStore", b"SameCurrentDepot",
-        b"set_LoginID", b"BaseLibCharacterSelect", b"TraceModHooks"]), "missing launcher feature")
+        b"set_LoginID", b"BaseLibCharacterSelect", b"TraceModHooks", b"TrialModTrace", b"ObserveError"]), "missing launcher feature")
     require(not any(n.lower().startswith(("assets/dotnet_bcl/vortice.", "assets/dotnet_bcl/sharpgen."))
                     for n in z.namelist()), "graphics bindings must come from the selected game")
     require(b"ProbePolicy" not in kit and b"NativeSocketClient" in kit and b"EnvelopeEncryptedConnection" in kit,

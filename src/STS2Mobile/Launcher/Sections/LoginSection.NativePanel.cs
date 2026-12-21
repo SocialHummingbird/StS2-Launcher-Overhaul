@@ -18,7 +18,6 @@ internal sealed partial class LoginSection
         try
         {
             _nativeLoginButton.Disabled = true;
-            _nativeCredentialPollsRemaining = 720;
             AndroidGodotAppBridge.ShowSteamLoginCredentialPanel();
             _nativeCredentialPollTimer.Start();
         }
@@ -35,23 +34,16 @@ internal sealed partial class LoginSection
 
     private void PollNativeCredentialResult()
     {
-        if (--_nativeCredentialPollsRemaining <= 0)
-        {
-            StopNativeCredentialPolling(hidePanel: false);
-            StatusRequested?.Invoke(
-                "Steam sign-in timed out before credentials were submitted. Try signing in again.",
-                LauncherStatusSeverity.Warning
-            );
-            return;
-        }
-
         try
         {
-            if (!AndroidGodotAppBridge.TryConsumeSteamLoginCredentialResult(out var username, out var password))
+            var state = AndroidGodotAppBridge.PollSteamLoginCredentialResult(out var username, out var password);
+            if (state == AndroidGodotAppBridge.LoginPoll.Waiting)
+                return;
+            if (state != AndroidGodotAppBridge.LoginPoll.Submitted)
             {
-                if (!AndroidGodotAppBridge.IsSteamLoginCredentialPanelVisible())
-                    StopNativeCredentialPolling(hidePanel: false);
-
+                StopNativeCredentialPolling(hidePanel: true);
+                if (state == AndroidGodotAppBridge.LoginPoll.Expired)
+                    StatusRequested?.Invoke("Sign-in expired after submission. Please try again.", LauncherStatusSeverity.Warning);
                 return;
             }
 
@@ -75,7 +67,7 @@ internal sealed partial class LoginSection
     private void StopNativeCredentialPolling(bool hidePanel)
     {
         _nativeCredentialPollTimer.Stop();
-        _nativeLoginButton.Disabled = !OperatingSystem.IsAndroid();
+        _nativeLoginButton.Disabled = _loginButton.Disabled || !OperatingSystem.IsAndroid();
         if (hidePanel && OperatingSystem.IsAndroid())
         {
             try

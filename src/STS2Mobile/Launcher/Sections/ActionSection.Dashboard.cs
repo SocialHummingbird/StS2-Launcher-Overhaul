@@ -271,14 +271,7 @@ internal sealed partial class ActionSection
         _homeModLink.Pressed += () => HomeDestinationPressed?.Invoke(LauncherDestination.Mods);
         header.AddChild(_homeModLink);
         _homeWorkshopRows = Column("HomeWorkshopRows", 3);
-        var switches = new Theme();
-        var on = LauncherIcons.Switch(true, _scale);
-        var off = LauncherIcons.Switch(false, _scale);
-        switches.SetIcon("checked", "CheckButton", on);
-        switches.SetIcon("unchecked", "CheckButton", off);
-        switches.SetIcon("checked_disabled", "CheckButton", on);
-        switches.SetIcon("unchecked_disabled", "CheckButton", off);
-        _homeWorkshopRows.Theme = switches;
+        _homeWorkshopRows.Theme = _modSwitchTheme;
         group.AddChild(_homeWorkshopRows);
         _homeEmptyMods = new StyledLabel("Checking mod files…", _scale, fontSize: 15, align: HorizontalAlignment.Left)
         {
@@ -327,7 +320,10 @@ internal sealed partial class ActionSection
             if (!toggle.Visible)
                 continue;
             var mod = presentation.Mods[i];
-            toggle.Text = string.IsNullOrWhiteSpace(mod.Title) ? mod.Id : mod.Title;
+            var title = string.IsNullOrWhiteSpace(mod.Title) ? mod.Id : mod.Title;
+            toggle.Text = mod.CanChange ? title : $"{title} · {mod.LockedState}";
+            if (mod.LastLaunchState == LauncherModLastLaunchState.AssemblyFailed && !mod.IsLastLaunchStale)
+                toggle.Text = "DLL failed · " + toggle.Text;
             toggle.AccessibilityName = toggle.Text;
             toggle.TooltipText = toggle.AccessibilityDescription = PresentationText(mod.Detail, RuntimeResultText(mod));
             toggle.SetPressedNoSignal(mod.Enabled);

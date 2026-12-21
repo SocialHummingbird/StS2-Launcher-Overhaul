@@ -42,8 +42,6 @@ internal sealed partial class LauncherView
     internal Node LaunchLifetimeHost => _panel;
 
     private readonly ColorRect _androidCompositionRefresh;
-    private float _panelBaseY;
-    private float _keyboardOffset;
     private readonly float _scale;
     private readonly LauncherLayoutProfile _profile;
     private readonly StyledLabel _statusPhaseLabel;
@@ -73,7 +71,7 @@ internal sealed partial class LauncherView
     private Control _compactCurrentTaskTarget;
     private Control _compactScrollAnchorTarget;
     private Control _keyboardFocusScrollTarget;
-    private float _keyboardFocusScrollOffset = -1f;
+    private int _keyboardOverlap;
     internal LauncherView(Control parent, LauncherLayoutProfile profile)
     {
         var dismissKeyboard = new Action<InputEvent>(DismissKeyboard);
@@ -91,7 +89,6 @@ internal sealed partial class LauncherView
         _steamStatus = header.Status;
         shell.Content.AddChild(header.Root);
         _androidCompositionRefresh = shell.AndroidCompositionRefresh;
-        _panelBaseY = shell.Panel.Position.Y;
         _scale = profile.Scale;
         _profile = profile;
         var primary = BuildPrimaryColumn(profile, shell.Content);

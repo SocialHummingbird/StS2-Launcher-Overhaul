@@ -97,6 +97,53 @@ internal static partial class Program
         Contains(error.Message, "author snapshot", "The mismatched snapshot must explain the failure.");
     }
 
+    // Reduced from the two Steam responses for The Fool on 21 December 2026.
+    private static (PublishedFileDetails Detail, CPublishedFile_GetItemInfo_Response.WorkshopItemInfo Info) WorkshopCurrentBetaSnapshot()
+    {
+        var (detail, info) = WorkshopVersionedMetadata(3840050168, 1797833366, 4852419769455149013,
+            new PublishedFileAuthorSnapshot { timestamp = 1796957504, manifestid = 8366762821560055864, game_branch_min = "public-beta", game_branch_max = "public-beta" },
+            new PublishedFileAuthorSnapshot { timestamp = 1797168701, manifestid = 4852419769455149013, game_branch_min = "public-beta", game_branch_max = "public-beta" });
+        detail.consumer_appid = Steam.SteamGameApp.AppId;
+        detail.revision = EPublishedFileRevision.k_EPublishedFileRevision_Latest;
+        info.revision = EPublishedFileRevision.k_EPublishedFileRevision_ApprovedSnapshot;
+        info.author_snapshots.Clear();
+        return (detail, info);
+    }
+
+    private static void WorkshopRevisionAcceptsCurrentBetaSnapshot()
+    {
+        var (detail, info) = WorkshopCurrentBetaSnapshot();
+        var revision = SteamWorkshopRevisionResolver.Resolve(detail, info, "public-beta");
+        Equal(4852419769455149013UL, revision.ManifestId, "Only the independently confirmed current manifest may be downloaded.");
+        Equal(1797168701L, revision.TimeUpdated, "The explicit author snapshot owns the installation timestamp.");
+        Equal(2, revision.BranchSupport.Ranges.Count, "Keep branch restrictions from complete details.");
+        Throws<InvalidOperationException>(() => SteamWorkshopRevisionResolver.Resolve(detail, info, "public"));
+    }
+
+    private static void WorkshopRevisionRejectsUnconfirmedSnapshots()
+    {
+        var (detail, info) = WorkshopCurrentBetaSnapshot();
+        void Reject() => Throws<InvalidOperationException>(() => SteamWorkshopRevisionResolver.Resolve(detail, info, "public-beta"));
+        var current = detail.author_snapshots[1];
+        current.game_branch_min = current.game_branch_max = "public";
+        Reject(); // Only a historical manifest supports beta.
+        current.game_branch_min = current.game_branch_max = "public-beta";
+        info.author_snapshots.Add(detail.author_snapshots[0]);
+        Reject(); // A partial, nonempty list is not an omitted list.
+        info.author_snapshots.Clear();
+        info.time_updated++;
+        Reject();
+        info.time_updated--;
+        info.manifest_id++;
+        Reject();
+        info.manifest_id--;
+        info.revision = detail.revision;
+        Reject(); // An ordinary pair must still have consistent snapshots.
+        info.revision = EPublishedFileRevision.k_EPublishedFileRevision_ApprovedSnapshot;
+        detail.author_snapshots.Remove(current);
+        Reject(); // Do not manufacture an implicit current branch.
+    }
+
     private static void WorkshopRevisionUsesCoherentCurrentMetadata()
     {
         var detail = new PublishedFileDetails { publishedfileid = 42, result = 1, time_updated = 12, hcontent_file = 100 };

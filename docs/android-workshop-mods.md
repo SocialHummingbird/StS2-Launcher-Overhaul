@@ -17,12 +17,21 @@ Choose **Vanilla** to play without mods. If the launcher cannot read your saved 
 | --- | --- |
 | Loaded last launch | The game reported the mod loaded without recorded errors. |
 | Loaded with errors last launch | The game reported a loaded mod, but also recorded errors. |
+| DLL failed to initialize last launch | The game found the package but could not start its code. Check for a compatible build of the mod and its dependencies. |
 | Failed last launch | The game reported a load failure, or the selected files could not be prepared. |
 | Skipped last launch | The game skipped the mod. Check its loading details for the reason. |
 | Not run last launch | The selected package has no mod loading result from that launch. |
 | Not run with this setup | There is no completed result matching the current launcher, game, mod files, and selection. |
 
-An Enabled switch selects a mod for the next launch. A Loaded result describes what the game reported during loading; check in game that the features you need work.
+Swipe anywhere on a mod row to scroll. Tap **Disabled** or **Enabled** to change the selection for the next modded launch. The result below the name describes the last launch with that setup.
+
+**Enabled · Required** means another selected mod needs this one. It turns off automatically when no selected mod needs it. **Unavailable** means the launcher cannot enable the package. For missing Workshop files, check the selected game branch and tap **Update Workshop mods**.
+
+## Mod compatibility
+
+If **The Fool** was missing after a Workshop update, run **Update Workshop mods** again on v0.2.454 or later. If **Mod Launch Manager** asks for a restart to move into first position, allow the restart and check the loading results for your other enabled mods.
+
+The tested Android setup used ModConfig 0.2.4 and SpeedX 0.11.12 together. Look in the game's **Settings → Mods** for the SpeedX controls. Other revisions may behave differently. Stats the Spire can now write its settings on Android, though some relic and power statistics may still be incomplete.
 
 ## Saves
 

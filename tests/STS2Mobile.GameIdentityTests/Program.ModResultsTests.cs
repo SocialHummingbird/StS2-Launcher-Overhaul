@@ -171,6 +171,25 @@ internal static partial class Program
         Equal(LauncherModLastLaunchState.Failed, fixture.Presentation().Mods.Single().LastLaunchState, "A package containing a native failure must display it.");
     }
 
+    private static void ModResultsDistinguishAssemblyFailures()
+    {
+        using var fixture = new ModResultsFixture();
+        var result = fixture.Result("fixture.json", "fixture", "Loaded");
+        var error = new LauncherModNativeError { LocTable = "main_menu_ui", LocEntryKey = "MOD_ERROR.ASSEMBLY_LOAD" };
+        result.NativeErrors = new[] { error };
+        fixture.Write(new[] { result }, nativeIsRunningModded: true);
+        var presentation = fixture.Presentation();
+        var item = presentation.Mods.Single();
+        Equal(LauncherModLastLaunchState.AssemblyFailed, item.LastLaunchState, "A DLL error must take precedence over Loaded.");
+        True(item.Enabled && item.CanChange && presentation.SaveNamespaceLabel == "Modded saves",
+            "The actual game namespace and user's selection are independent of a DLL error.");
+        True(item.Detail.Contains("MOD_ERROR.ASSEMBLY_LOAD"), "Keep the original diagnostic key.");
+        error.LocEntryKey = "MOD_ERROR.EXCEPTION";
+        fixture.Write(new[] { result });
+        Equal(LauncherModLastLaunchState.LoadedWithErrors, fixture.Presentation().Mods.Single().LastLaunchState,
+            "Other native errors must not be presented as DLL failures.");
+    }
+
     private static void ModResultsInvalidateChangedGameRuntimeAndAttempt()
     {
         using var fixture = new ModResultsFixture();
