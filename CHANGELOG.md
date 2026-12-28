@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28 - v0.2.455 Launcher layout and scrolling
+
+- Centre the Play icon and label together. Move navigation into the header on short landscape screens and keep the download progress and Pause action visible together.
+- Remember the scroll position on each tab. Tap the selected tab to return to the top. Put **Remove Workshop files** below the mod list.
+- Keep buttons steady during background checks and transfers. Give sign-in prompts more room for large text and keep confirmation choices visible while long messages scroll. See the [release notes](docs/release-notes/v0.2.455.md).
+
 ## 2026-12-21 - v0.2.454 Workshop mods and Steam sign-in
 
 - Download The Fool when Steam confirms the current manifest but omits the snapshot history. Let the other selected mods start after Mod Launch Manager loads first.
