@@ -1,8 +1,22 @@
 # Android testing status
 
-Updated December 21, 2026. This page separates local validation from physical-device and live-service results.
+Updated December 28, 2026. This page separates local validation from physical-device and live-service results.
 
-## Current release v0.2.454
+## Current release v0.2.455
+
+[Release notes](release-notes/v0.2.455.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.455/StS2Launcher-v0.2.455-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.455/StS2Launcher-v0.2.455-arm64-v8a.apk.sha256).
+
+| Check | Observed result |
+| --- | --- |
+| Android | Lint found no issues and 78 JVM tests passed. Both [GitHub checks on main](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/actions/runs/52293569557) passed. |
+| Desktop layout | The [layout checks](development.md#check-layout-and-scrolling) passed across 12 display profiles and captured 356 images. Phone and desktop interaction tests passed, including simulated folding, scrolling, focus and keyboard insets. |
+| Android sign-in simulation | Eight Robolectric checks on API 35 passed. At 200% text size on a 360×860 window, tapping Next previously shifted the fields and sign-in button up by 28 pixels. They stayed in place with the new layout. |
+| Launcher | All 296 managed tests, 66 isolated launcher checks and the Mono Workshop check passed. The 17 save and startup scenarios also passed with the signed APK's assemblies and a simulated remote. |
+| Release package | The [signed ARM64 build](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/actions/runs/52293586122) passed contents, Android 7 signature and upgrade compatibility checks against v0.2.454. The v0.2.454 updater accepted the public metadata and APK for build `455001` and rejected a same-version update. |
+
+No physical device or live Steam session was used for this release. The on-screen keyboard, autofill, system gestures and folding still need a hardware check.
+
+## Previous release v0.2.454
 
 [Release notes](release-notes/v0.2.454.md), [ARM64 APK](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.454/StS2Launcher-v0.2.454-arm64-v8a.apk), [checksum](https://github.com/SocialHummingbird/StS2-Launcher-Overhaul/releases/download/v0.2.454/StS2Launcher-v0.2.454-arm64-v8a.apk.sha256).
 

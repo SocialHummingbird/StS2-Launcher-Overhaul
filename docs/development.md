@@ -10,7 +10,7 @@ For Android checks and APK builds, install JDK 17 and the SDK components listed 
 
 The [Android checks](#android-checks) run from a clean checkout. Managed builds and signed APKs also require local inputs excluded from Git.
 
-- Original game publish files under `upstream/godot-export/.godot/mono/publish/arm64/`, including `sts2.dll` and the matching `GodotSharp.dll`.
+- Original game publish files under `upstream/godot-export/.godot/mono/publish/arm64/`, including `sts2.dll` and the matching `GodotSharp.dll`. Keep the game's dependencies alongside them for desktop tests. The asset preload regression test needs Mono.Cecil to resolve `Sentry.dll` when it rewrites a copy of the game assembly.
 - The matching Android .NET 9.0.7 BCL already staged under `android/assets/dotnet_bcl/`. In particular, `System.Private.CoreLib.dll` must have the exact version and SHA-256 pinned in [patches/mono/runtime.json](../patches/mono/runtime.json). The Mono helper checks that file before building; it does not populate the BCL directory.
 - For APKs, the matching custom Godot 4.5.1 Mono Android AAR/native libraries and licensed FMOD inputs. [setup-godot-source.ps1](../scripts/setup-godot-source.ps1) and [build-godot.ps1](../scripts/build-godot.ps1) prepare and build the patched engine; they do not provision the whole game/BCL/third-party bundle. Godot setup installs hash-pinned SCons from [requirements-godot-build.txt](../scripts/requirements-godot-build.txt).
 - For APKs, an existing signing keystore, alias, and password. The wrapper defaults to `tmp/localtest.keystore`; it does not create that file. An in-place update requires the installed app's package and signing identity.
