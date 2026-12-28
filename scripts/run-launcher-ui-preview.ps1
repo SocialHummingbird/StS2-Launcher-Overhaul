@@ -18,6 +18,7 @@ param(
     [string]$OutputPath = "",
     [switch]$SkipBuild,
     [switch]$InteractionTest,
+    [switch]$LayoutTest,
     [switch]$ModRuntimeTest,
     [ValidateSet("active", "vanilla", "disabled", "stage9-chain", "representative", "contracts", "fault", "native-lifecycle")]
     [string]$ModRuntimeScenario = "active",
@@ -51,6 +52,9 @@ if ($InteractionTest -and $OutputPath) {
 }
 if ($ModRuntimeTest -and $InteractionTest) {
     throw "ModRuntimeTest and InteractionTest must run in separate Godot processes."
+}
+if ($LayoutTest -and ($InteractionTest -or $ModRuntimeTest)) {
+    throw "Run LayoutTest separately from the interaction and mod tests."
 }
 
 if (-not $ModRuntimeTest -and -not [string]::IsNullOrWhiteSpace($ImportVanillaSavesRoot)) {
@@ -111,14 +115,21 @@ if ($ModRuntimeTest) {
         [System.IO.Path]::GetTempPath()
     ) ("sts2-launcher-mod-runtime-" + [Guid]::NewGuid().ToString("N"))
 }
-elseif ($InteractionTest) {
+elseif ($InteractionTest -or $LayoutTest) {
     $runtimeDataDir = Join-Path (
         [System.IO.Path]::GetTempPath()
     ) ("sts2-launcher-ui-interaction-" + [Guid]::NewGuid().ToString("N"))
 }
 
 $resolvedOutput = ""
-if (-not $InteractionTest -and -not $ModRuntimeTest) {
+if ($LayoutTest) {
+    if (-not $OutputPath) { $OutputPath = Join-Path $root 'artifacts/ui-preview/layout' }
+    $resolvedOutput = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
+    if (Test-Path -LiteralPath $resolvedOutput -PathType Leaf) {
+        throw "LayoutTest needs an output directory."
+    }
+}
+elseif (-not $InteractionTest -and -not $ModRuntimeTest) {
     if (-not $OutputPath) {
         $OutputPath = Join-Path $root (
             "artifacts\ui-preview\$Fixture-$Destination-$($Width)x$($Height).png"
@@ -154,7 +165,10 @@ Copy-Item -LiteralPath $GameAssemblyPath -Destination $previewGameAssembly -Forc
 $touch = if ($TouchOptimized) { "true" } else { "false" }
 $interaction = if ($InteractionTest) { "true" } else { "false" }
 $runtime = if ($ModRuntimeTest) { "true" } else { "false" }
-$godotArguments = @("--quiet")
+$godotArguments = @()
+if (-not $LayoutTest) {
+    $godotArguments += "--quiet"
+}
 if ($ModRuntimeTest) {
     $godotArguments += "--headless"
 }
@@ -168,6 +182,7 @@ $godotArguments += @(
     "--height=$Height",
     "--touch=$touch",
     "--interaction-test=$interaction",
+    "--layout-test=$($LayoutTest.IsPresent)",
     "--mod-runtime-test=$runtime",
     "--mod-runtime-scenario=$ModRuntimeScenario",
     "--runtime-data-dir=$runtimeDataDir",
@@ -205,7 +220,7 @@ try {
         )
         $modRuntimeAppDataOverridden = $true
     }
-    if ($InteractionTest) {
+    if ($InteractionTest -or $LayoutTest) {
         [System.Environment]::SetEnvironmentVariable(
             "STS2_LAUNCHER_PREVIEW_DATA_DIR",
             $runtimeDataDir,
@@ -216,6 +231,17 @@ try {
     & $GodotPath @godotArguments
     if ($LASTEXITCODE -ne 0) {
         throw "Launcher UI preview process failed"
+    }
+    if ($LayoutTest) {
+        # Only a fresh result in this run's temporary directory proves completion.
+        $layoutResultPath = Join-Path $runtimeDataDir 'layout-result.json'
+        if (-not (Test-Path -LiteralPath $layoutResultPath -PathType Leaf)) {
+            throw "Godot exited before the layout checks completed."
+        }
+        $layout = Get-Content -LiteralPath $layoutResultPath -Raw | ConvertFrom-Json
+        if ($layout.profiles -lt 1 -or $layout.screenshots -lt $layout.profiles) {
+            throw "The launcher layout preview returned incomplete results."
+        }
     }
     if ($ModRuntimeTest) {
         $resultPath = Join-Path $runtimeDataDir 'framework-result.json'
@@ -264,6 +290,11 @@ finally {
         }
     }
 
+}
+
+if ($LayoutTest) {
+    Write-Host "Launcher layout checks passed on $($layout.profiles) profiles. Saved $($layout.screenshots) screenshots in $resolvedOutput"
+    return
 }
 
 if ($InteractionTest) {

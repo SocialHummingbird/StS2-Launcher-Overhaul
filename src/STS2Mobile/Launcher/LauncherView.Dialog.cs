@@ -5,7 +5,9 @@ using STS2Mobile.Launcher.Components;
 namespace STS2Mobile.Launcher;
 internal sealed partial class LauncherView
 {
-    private static ColorRect BuildConfirmationDialog(string message, LauncherLayoutProfile profile, Action onConfirmed, Action onCancelled = null, string confirmText = null, string cancelText = null)
+    private event Action SystemInsetsChanged;
+
+    private ColorRect BuildConfirmationDialog(string message, LauncherLayoutProfile profile, Action onConfirmed, Action onCancelled = null, string confirmText = null, string cancelText = null)
     {
         var scale = profile.Scale;
         var dialog = new ColorRect
@@ -14,23 +16,62 @@ internal sealed partial class LauncherView
             MouseFilter = Control.MouseFilterEnum.Stop,
         };
         dialog.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        var center = BuildDialogCenter();
         var dialogBox = BuildDialogBox(scale);
         var vbox = BuildDialogContentBox(scale);
         dialogBox.AddChild(vbox);
-        vbox.AddChild(BuildDialogMessageArea(message, profile));
-        vbox.AddChild(BuildDialogButtons(dialog, profile, onConfirmed, onCancelled, confirmText, cancelText));
-        center.AddChild(dialogBox);
-        dialog.AddChild(center);
+        var scroll = new ScrollContainer
+        {
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            MouseFilter = Control.MouseFilterEnum.Pass,
+        };
+        var label = BuildDialogMessage(message, scale);
+        scroll.AddChild(label);
+        vbox.AddChild(scroll);
+        var buttons = BuildDialogButtons(dialog, profile, onConfirmed, onCancelled, confirmText, cancelText);
+        vbox.AddChild(buttons);
+        var frame = CenterInSafeArea(dialog, dialogBox);
+
+        // Fit the whole dialog, including its padding and actions. Only the
+        // message scrolls, so Cancel stays reachable after a rotation too.
+        void Fit()
+        {
+            var size = frame.Size.X > 0 ? frame.Size : profile.ViewportSize;
+            var padding = dialogBox.GetThemeStylebox("panel").GetMinimumSize();
+            var space = size - padding - Vector2.One * LauncherComponentTheme.ScaleInt(scale, 24);
+            var width = Math.Max(1, Math.Min(space.X, LauncherComponentTheme.DialogMessageWidth * scale));
+            buttons.Vertical = width < 400 * scale;
+            var available = space.Y - buttons.GetCombinedMinimumSize().Y - vbox.GetThemeConstant("separation");
+            scroll.CustomMinimumSize = new Vector2(width, Math.Clamp(label.GetMinimumSize().Y, 1, Math.Max(1, available)));
+        }
+        frame.Resized += Fit;
+        label.MinimumSizeChanged += Fit;
+        buttons.MinimumSizeChanged += Fit;
+        Fit();
         return dialog;
     }
 
-    private static CenterContainer BuildDialogCenter()
+    private Control CenterInSafeArea(Control shade, Control box)
     {
-        var center = new CenterContainer();
+        // Keep the input-blocking shade edge to edge. The frame can shrink
+        // independently of the box's previous minimum during a rotation.
+        var frame = new Control { MouseFilter = Control.MouseFilterEnum.Pass };
+        frame.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        void UpdateInsets()
+        {
+            frame.OffsetLeft = _systemSafeAreaInsets.X;
+            frame.OffsetTop = _systemSafeAreaInsets.Y;
+            frame.OffsetRight = -_systemSafeAreaInsets.Z;
+            frame.OffsetBottom = -_systemSafeAreaInsets.W;
+        }
+        UpdateInsets();
+        SystemInsetsChanged += UpdateInsets;
+        frame.TreeExiting += () => SystemInsetsChanged -= UpdateInsets;
+        shade.AddChild(frame);
+        var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Pass };
         center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        center.MouseFilter = Control.MouseFilterEnum.Pass;
-        return center;
+        frame.AddChild(center);
+        center.AddChild(box);
+        return frame;
     }
 
     private static PanelContainer BuildDialogBox(float scale)
@@ -53,20 +94,15 @@ internal sealed partial class LauncherView
         return vbox;
     }
 
-    private static void ApplyDialogButtonLayout(Button button, LauncherLayoutProfile profile)
-    {
-        if (!profile.Compact)
-            return;
-        button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        button.CustomMinimumSize = new Vector2(DialogMessageWidth(profile), LauncherComponentTheme.ScaleInt(profile.Scale, LauncherComponentTheme.DialogButtonHeight));
-    }
-
     private static Button BuildDialogButton(string text, float scale, Action callback, Action<Button, float> applyStyle)
     {
         var button = new StyledButton(text, scale, LauncherComponentTheme.DialogButtonFontSize, LauncherComponentTheme.DialogButtonHeight);
         button.MouseFilter = Control.MouseFilterEnum.Stop;
-        button.CustomMinimumSize = new Vector2(LauncherComponentTheme.ScaleInt(scale, LauncherComponentTheme.DialogButtonWidth), button.CustomMinimumSize.Y);
+        button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         applyStyle(button, scale);
+        button.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        button.ClipText = false;
+        button.TextOverrunBehavior = TextServer.OverrunBehavior.NoTrimming;
         button.Pressed += callback;
         return button;
     }
@@ -74,11 +110,10 @@ internal sealed partial class LauncherView
     private static BoxContainer BuildDialogButtons(ColorRect dialog, LauncherLayoutProfile profile, Action onConfirmed, Action onCancelled, string confirmText, string cancelText)
     {
         var scale = profile.Scale;
-        BoxContainer buttonRow = profile.Compact ? new VBoxContainer() : new HBoxContainer();
+        var buttonRow = new BoxContainer();
         buttonRow.Name = "ConfirmationActions";
         buttonRow.MouseFilter = Control.MouseFilterEnum.Pass;
         buttonRow.AddThemeConstantOverride(LauncherComponentTheme.ThemeSeparation, LauncherComponentTheme.ScaleInt(scale, LauncherComponentTheme.DialogButtonSeparation));
-        buttonRow.Alignment = profile.Compact ? BoxContainer.AlignmentMode.Begin : BoxContainer.AlignmentMode.Center;
         var dismissed = false;
         void Dismiss(Action callback)
         {
@@ -91,8 +126,6 @@ internal sealed partial class LauncherView
 
         var cancel = BuildDialogButton(DialogButtonText(cancelText, "Cancel"), scale, () => Dismiss(onCancelled), LauncherButtonStyles.ApplySupportAction);
         var ok = BuildDialogButton(DialogButtonText(confirmText, "OK"), scale, () => Dismiss(onConfirmed), LauncherButtonStyles.ApplyPrimaryAction);
-        ApplyDialogButtonLayout(cancel, profile);
-        ApplyDialogButtonLayout(ok, profile);
         buttonRow.AddChild(cancel);
         buttonRow.AddChild(ok);
         dialog.GuiInput += ev =>
@@ -108,58 +141,14 @@ internal sealed partial class LauncherView
     }
 
     private static string DialogButtonText(string text, string fallback) => string.IsNullOrWhiteSpace(text) ? fallback : text.Trim();
-    private const float CompactDialogWidthRatio = 0.9f;
-    private const float CompactDialogMaxMessageHeightRatio = 0.44f;
-    private const int CompactDialogMessageMinWidth = 280;
-    private const int CompactDialogMessageMinScrollHeight = 96;
-    private const int CompactDialogMessageLineHeight = 24;
-    private const int CompactDialogLongMessageWidthCharacters = 34;
-    private static Control BuildDialogMessageArea(string message, LauncherLayoutProfile profile)
-    {
-        var label = BuildDialogMessage(message, profile);
-        if (!profile.Compact || !ShouldScrollDialogMessage(message))
-            return label;
-        var scroll = new ScrollContainer
+
+    private static StyledLabel BuildDialogMessage(string message, float scale)
+        => new(message, scale, LauncherComponentTheme.DialogMessageFontSize, HorizontalAlignment.Left)
         {
-            MouseFilter = Control.MouseFilterEnum.Pass,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(DialogMessageWidth(profile), DialogMessageScrollHeight(message, profile)),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        scroll.AddChild(label);
-        return scroll;
-    }
-
-    private static Label BuildDialogMessage(string message, LauncherLayoutProfile profile)
-    {
-        var scale = profile.Scale;
-        var label = new StyledLabel(message, scale, fontSize: LauncherComponentTheme.DialogMessageFontSize);
-        label.MouseFilter = Control.MouseFilterEnum.Ignore;
-        label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        label.CustomMinimumSize = new Vector2(DialogMessageWidth(profile), 0);
-        label.HorizontalAlignment = HorizontalAlignment.Center;
-        return label;
-    }
-
-    private static bool ShouldScrollDialogMessage(string message) => !string.IsNullOrWhiteSpace(message) && (message.Length > CompactDialogLongMessageWidthCharacters * 3 || message.Contains('\n', StringComparison.Ordinal));
-    private static int DialogMessageWidth(LauncherLayoutProfile profile)
-    {
-        var scaledDefault = LauncherComponentTheme.ScaleInt(profile.Scale, LauncherComponentTheme.DialogMessageWidth);
-        if (!profile.Compact)
-            return scaledDefault;
-        var compactCap = Math.Max(CompactDialogMessageMinWidth, (int)(profile.ViewportSize.X * CompactDialogWidthRatio));
-        return Math.Min(scaledDefault, compactCap);
-    }
-
-    private static int DialogMessageScrollHeight(string message, LauncherLayoutProfile profile)
-    {
-        var wrappedLines = Math.Max(3, (int)Math.Ceiling((message?.Length ?? 0) / (double)CompactDialogLongMessageWidthCharacters));
-        if (!string.IsNullOrEmpty(message))
-            wrappedLines += Math.Max(0, message.Split('\n').Length - 1);
-        var estimatedHeight = LauncherComponentTheme.ScaleInt(profile.Scale, Math.Max(CompactDialogMessageMinScrollHeight, wrappedLines * CompactDialogMessageLineHeight));
-        var maxHeight = Math.Max(LauncherComponentTheme.ScaleInt(profile.Scale, CompactDialogMessageMinScrollHeight), (int)(profile.ViewportSize.Y * CompactDialogMaxMessageHeightRatio));
-        return Math.Min(estimatedHeight, maxHeight);
-    }
 
     private static bool TryGetPressedPointerPosition(InputEvent ev, out Vector2 position)
     {

@@ -28,7 +28,7 @@ internal sealed partial class CodeSection : VBoxContainer
             "Complete Steam's second factor challenge without storing your Steam password.",
             LauncherComponentTheme.CyanAccent,
             compact,
-            "Current code"
+            "Sign-in verification"
         );
 
         _codeLabel = CreateCodePromptLabel(scale, compact);
@@ -50,7 +50,7 @@ internal sealed partial class CodeSection : VBoxContainer
         _codeField = CreateCodeField(scale, compact);
         codeActionParent.AddChild(_codeField);
 
-        var submitButton = CreateCodeSubmitButton(scale, compact);
+        var submitButton = CreateCodeSubmitButton(scale);
         _codeField.TextChanged += NormalizeCodeText;
         _codeField.TextSubmitted += _ => OnSubmit();
         submitButton.Pressed += OnSubmit;

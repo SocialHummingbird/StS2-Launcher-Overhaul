@@ -162,6 +162,22 @@ Render one fixture and destination when a UI change needs visual inspection:
 
 The image is written under `artifacts/ui-preview/`. The preview requires Godot 4.5.1 Mono; the script uses the local runtime under `tmp/godot-4.5.1-mono/` by default or accepts `-GodotPath`.
 
+### Check layout and scrolling
+
+Run the layout checks from a graphical desktop with the same Godot Mono runtime. On Linux, pass the path to the Mono executable with `-GodotPath`. Godot needs a rendering display to capture the images.
+
+```powershell
+.\scripts\run-launcher-ui-preview.ps1 -LayoutTest
+.\scripts\run-launcher-ui-preview.ps1 -InteractionTest -Width 412 -Height 915 -TouchOptimized $true
+.\scripts\run-launcher-ui-preview.ps1 -InteractionTest -Width 1280 -Height 800 -TouchOptimized $false
+```
+
+`-LayoutTest` runs a fixed set of 12 touch profiles, from 320×640 and 640×360 through square, tablet and 480 dpi phone and foldable displays. It writes PNGs to `artifacts/ui-preview/layout/<width>x<height>/`. Use `-OutputPath` to choose a fresh directory for a comparison. Single-image fixture, destination, size and touch options do not change this matrix.
+
+The checks cover all five destinations, sign-in, Steam Guard, installation, transfer progress, recovery and confirmation dialogs. They measure button text and contrast, watch for movement during refreshes, exercise scrolling and focus, and resize the same view during a transfer. A failure identifies the viewport and state in a `LAYOUT_FAILURE` line. The interaction runs also check event routing and safe action choices.
+
+These tests use sample data and temporary launcher state. Desktop Godot simulates display and keyboard insets. The desktop sign-in fixture shows the fallback fields. Check the native Android form, keyboard, system gestures and folding on hardware before claiming device validation.
+
 ## Build an APK
 
 Android builds use `-p:AndroidNativeWss=true`. The build wrapper runs [stage-android-steamkit.py](../scripts/stage-android-steamkit.py) to verify and stage SteamKit2 3.4.0 with curl and Python 3.12. Desktop builds keep the stock NuGet transport. [LauncherWssTest](../tools/LauncherWssTest) exercises the transport and mod fixes in a separate package with download-only Cloud access.
@@ -174,7 +190,7 @@ Start in a clean Linux x86-64 checkout with the .NET 10 SDK, .NET 9 runtime or `
 python3 -m venv tmp/mono-tools
 source tmp/mono-tools/bin/activate
 python -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-android-mono.txt
-scripts/build-android-arm64.sh 0.2.454 454001
+scripts/build-android-arm64.sh 0.2.455 455001
 ```
 
 The release and isolated builds share the [Mono build](../scripts/android_mono.py) and [runtime recipe](../patches/mono/runtime.json). Both start with the verified v0.2.452 Godot and managed runtime. The build applies the Android and Workshop patches to the pinned .NET 9.0.7 source, checks the source tree and compares the ARM64 library with the tested SHA-256. The Windows helper applies the same patches. The Linux build also checks the APK contents, updater and Cloud policy after rebuilding Java, STS2Mobile and SteamKit2. The output at `artifacts/android/unsigned.apk` is for signing only. Use a fresh checkout for another build.

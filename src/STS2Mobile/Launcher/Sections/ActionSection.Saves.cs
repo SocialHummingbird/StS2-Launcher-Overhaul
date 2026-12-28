@@ -7,6 +7,10 @@ internal sealed partial class ActionSection
 {
     private SaveSyncProgressView _saveProgress;
     private SaveSyncProgressView _homeSaveProgress;
+    private StyledLabel _saveInstructions;
+    private static string SaveInstructions => Steam.SaveSyncService.CloudReadOnly
+        ? "WSS test · Steam Cloud is download-only. New progress stays in this app. Vanilla and modded saves remain separate."
+        : "Vanilla and modded saves are separate. Both sync automatically.";
 
     private (
         VBoxContainer Group,
@@ -23,10 +27,15 @@ internal sealed partial class ActionSection
         group.Name = "SaveSyncPresentation";
         AddChild(group);
 
-        var namespaceExplanation = new StyledLabel(
-            Steam.SaveSyncService.CloudReadOnly
-                ? "WSS test · Steam Cloud is download-only. New progress stays in this app. Vanilla and modded saves remain separate."
-                : "Vanilla and modded saves are separate. Both sync automatically.",
+        var summary = new PanelContainer { MouseFilter = MouseFilterEnum.Pass };
+        var surface = LauncherStyleBoxes.MakeFilled(LauncherComponentTheme.ButtonNormal, Px(12));
+        surface.SetContentMarginAll(Px(14));
+        summary.AddThemeStyleboxOverride("panel", surface);
+        var content = Column("SaveSummary", 6);
+        summary.AddChild(content);
+        group.AddChild(summary);
+        _saveInstructions = new StyledLabel(
+            SaveInstructions,
             scale,
             fontSize: compact ? 12 : 13,
             align: HorizontalAlignment.Left
@@ -35,11 +44,11 @@ internal sealed partial class ActionSection
             Name = "SaveNamespaceExplanation",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
-        namespaceExplanation.AddThemeColorOverride(
+        _saveInstructions.AddThemeColorOverride(
             "font_color",
             LauncherComponentTheme.TextSecondary
         );
-        group.AddChild(namespaceExplanation);
+        content.AddChild(_saveInstructions);
 
         var status = new StyledLabel(
             "Not synced yet",
@@ -52,9 +61,16 @@ internal sealed partial class ActionSection
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
         status.AddThemeColorOverride("font_color", LauncherComponentTheme.TextPrimary);
-        group.AddChild(status);
-        _saveProgress = new SaveSyncProgressView(scale, compact);
-        group.AddChild(_saveProgress);
+        content.AddChild(status);
+        // Leave room for two lines on a phone and for the progress track in
+        // both states. Longer warnings still increase the natural minimum.
+        _saveInstructions.ReserveWrapSpace(Px(430));
+        status.ReserveWrapSpace(Px(430));
+        var track = new Control { CustomMinimumSize = new Vector2(0, Px(5)), MouseFilter = MouseFilterEnum.Ignore };
+        content.AddChild(track);
+        _saveProgress = new SaveSyncProgressView(scale, compact, inline: true);
+        track.AddChild(_saveProgress);
+        _saveProgress.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         var details = BuildStateRows(scale);
         details.Name = "SaveSyncDetails";
@@ -90,12 +106,8 @@ internal sealed partial class ActionSection
         syncNow.AccessibilityName = "Sync now";
         LauncherButtonStyles.ApplyPrimaryAction(syncNow, scale);
 
-        var manualActions = BuildCompactActionRow(
-            actions,
-            scale,
-            _compactStackedActionRows
-        );
-        manualActions.Name = "SaveManualActions";
+        var manualActions = BuildActionGrid("SaveManualActions");
+        actions.AddChild(manualActions);
 
         var pull = AddActionButton(
             manualActions,
@@ -138,6 +150,8 @@ internal sealed partial class ActionSection
 
     internal void SetSaveSyncPresentation(LauncherSaveSyncPresentation presentation)
     {
+        _saveInstructions.Text = presentation.Progress != null && !Steam.SaveSyncService.CloudReadOnly
+            ? "Keep the launcher open until sync finishes." : SaveInstructions;
         _saveSyncStatus.Text = PresentationText(
             presentation.Summary,
             "Not synced yet"
@@ -154,10 +168,19 @@ internal sealed partial class ActionSection
             presentation.SteamState,
             "Not checked"
         );
-        _homeSyncState = PresentationText(
-            presentation.HomeState,
-            "Not synced yet"
-        );
+        // A percentage stays readable on narrow displays even for large save histories.
+        // The full file counts remain on Saves and in the accessible progress description.
+        _homeSyncState = PresentationText(presentation.HomeState, "Not synced yet");
+        if (presentation.Progress is { Total: > 0 } progress)
+        {
+            var stage = progress.Stage switch
+            {
+                "Downloading saves" => "Downloading",
+                "Uploading saves" => "Uploading",
+                _ => progress.Stage,
+            };
+            _homeSyncState = $"{stage} · {100L * progress.Completed / progress.Total}%";
+        }
         UpdateDashboardDetails();
     }
 

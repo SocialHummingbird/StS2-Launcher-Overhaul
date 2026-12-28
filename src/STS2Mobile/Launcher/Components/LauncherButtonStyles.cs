@@ -8,6 +8,9 @@ internal static partial class LauncherButtonStyles
     internal static void ApplyPrimaryAction(Button button, float scale)
     {
         button.SetMeta("launcher_primary_action", true);
+        var minFontSize = LauncherViewLayoutMetrics.ScaleInt(16, scale);
+        if (button.GetThemeFontSize("font_size") < minFontSize)
+            button.AddThemeFontSizeOverride("font_size", minFontSize);
         button.CustomMinimumSize = new Vector2(
             button.CustomMinimumSize.X,
             LauncherViewLayoutMetrics.ScaleInt(

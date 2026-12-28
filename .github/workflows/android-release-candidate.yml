@@ -8,8 +8,8 @@ permissions:
 
 env:
   # MSBuild treats a generic VERSION variable as the managed assembly version.
-  APK_VERSION: '0.2.454'
-  APK_VERSION_CODE: '454001'
+  APK_VERSION: '0.2.455'
+  APK_VERSION_CODE: '455001'
   SIGNER: FD0E3D5ACF435C1D23BFC5C426E99AA9EB5808619FF1FC214FFCA99CFAC7E57A
 
 jobs:

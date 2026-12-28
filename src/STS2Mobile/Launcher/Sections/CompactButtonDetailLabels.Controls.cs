@@ -28,6 +28,20 @@ internal static partial class CompactButtonDetailLabels
         body.AddChild(title);
         body.AddChild(detail);
         button.AddChild(body);
+        if (button.HasMeta("launcher_primary_action"))
+        {
+            // Child labels don't inherit the button's enabled/disabled colours.
+            void RefreshInk()
+            {
+                var ink = button.Disabled ? LauncherComponentTheme.TextSecondary : LauncherComponentTheme.DarkInk;
+                if (title.GetThemeColor("font_color") == ink)
+                    return;
+                title.AddThemeColorOverride("font_color", ink);
+                detail.AddThemeColorOverride("font_color", ink);
+            }
+            RefreshInk();
+            button.Draw += RefreshInk;
+        }
         return (body, title, detail);
     }
 
@@ -37,6 +51,7 @@ internal static partial class CompactButtonDetailLabels
         {
             Name = spec.BodyName,
             MouseFilter = Control.MouseFilterEnum.Ignore,
+            Alignment = BoxContainer.AlignmentMode.Center,
         };
         body.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         body.OffsetLeft = LauncherViewLayoutMetrics.ScaleInt(spec.HorizontalMargin, scale);

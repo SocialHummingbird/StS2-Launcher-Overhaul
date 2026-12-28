@@ -9,7 +9,7 @@ internal sealed class StyledProgressBar : ProgressBar
     private const string FillStyle = "fill";
     private const string FontColor = "font_color";
 
-    internal StyledProgressBar(float scale, bool compact = false)
+    internal StyledProgressBar(float scale, bool compact = false, bool showPercentage = true)
     {
         CustomMinimumSize = new Vector2(
             0,
@@ -20,7 +20,7 @@ internal sealed class StyledProgressBar : ProgressBar
                     : LauncherComponentTheme.ProgressBarHeight
             )
         );
-        ShowPercentage = true;
+        ShowPercentage = showPercentage;
         AddThemeFontSizeOverride(
             LauncherComponentTheme.FontSize,
             LauncherComponentTheme.ScaleInt(
@@ -39,8 +39,8 @@ internal sealed class StyledProgressBar : ProgressBar
             FillStyle,
             BuildProgressStyle(
                 scale,
-                compact
-                    ? LauncherComponentTheme.ProgressFillCompact
+                showPercentage ? LauncherComponentTheme.ProgressFillWithText
+                    : compact ? LauncherComponentTheme.ProgressFillCompact
                     : LauncherComponentTheme.ProgressFill,
                 compact
             )

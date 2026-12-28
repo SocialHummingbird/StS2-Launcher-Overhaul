@@ -1,6 +1,7 @@
 using Godot;
 using STS2Mobile.Launcher.Components;
 using System;
+using System.Collections.Generic;
 
 namespace STS2Mobile.Launcher.Sections;
 internal sealed partial class ActionSection
@@ -10,11 +11,11 @@ internal sealed partial class ActionSection
     private void BuildDestinationLayout()
     {
         GetChild<Control>(0).Visible = false;
-        _homeDestination = BuildDestination("Home", LauncherComponentTheme.OrangeAccent);
-        _savesDestination = BuildDestination("Saves", new Color(0.25f, 0.65f, 0.75f));
-        _versionsDestination = BuildDestination("Versions", LauncherComponentTheme.CyanAccent);
-        _modsDestination = BuildDestination("Mods", new Color(0.72f, 0.46f, 0.9f));
-        _helpDestination = BuildDestination("Help", LauncherComponentTheme.TextSecondary);
+        _homeDestination = BuildDestination(LauncherDestination.Home);
+        _savesDestination = BuildDestination(LauncherDestination.Saves);
+        _versionsDestination = BuildDestination(LauncherDestination.Versions);
+        _modsDestination = BuildDestination(LauncherDestination.Mods);
+        _helpDestination = BuildDestination(LauncherDestination.Help);
         BuildDashboard();
         MoveTo(_savesDestination, _saveSyncGroup);
         MoveTo(_versionsDestination, _versionSelectionGroup);
@@ -79,7 +80,7 @@ internal sealed partial class ActionSection
 
     private Label BuildHelpRecoveryGuidance()
     {
-        var guidance = new StyledLabel("If preparation requires a redownload, use Redownload selected version; do not uninstall or clear app data. If the game starts but does not appear, try Safe Start. Create a support report if either problem repeats.", _scale, fontSize: _compact ? 15 : 16, align: HorizontalAlignment.Left)
+        var guidance = new StyledLabel("If the game won’t open, try Safe Start. Repair files with Redownload selected version in Versions. Do not uninstall or clear app data. If it happens again, create a support report.", _scale, fontSize: _compact ? 15 : 16, align: HorizontalAlignment.Left)
         {
             Name = "HelpRecoveryGuidance",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
@@ -103,13 +104,7 @@ internal sealed partial class ActionSection
         };
         title.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherComponentTheme.TextSecondary);
         group.AddChild(title);
-        var actions = new GridContainer
-        {
-            Name = "HelpDiagnosticsActions",
-            Columns = _compactStackedActionRows ? 1 : 2,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-        };
-        actions.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(6, _scale));
+        var actions = BuildActionGrid("HelpDiagnosticsActions");
         MoveTo(actions, _diagnosticsButton);
         _diagnosticsButton.Visible = true;
         var reportBug = new StyledButton("Report a bug on GitHub", _scale, height: LauncherSectionMetrics.SecondaryButtonHeight)
@@ -138,8 +133,42 @@ internal sealed partial class ActionSection
         UpdateVersionActionAvailability();
     }
 
-    private VBoxContainer BuildDestination(string title, Color accent)
+    private readonly Dictionary<LauncherDestination, PanelContainer> _statusSlots = new();
+
+    private Control StatusSlot(LauncherDestination destination, Label caption)
     {
+        var slot = new PanelContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, Px(46)),
+            MouseFilter = MouseFilterEnum.Pass,
+        };
+        slot.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        caption.VerticalAlignment = VerticalAlignment.Center;
+        slot.AddChild(caption);
+        _statusSlots.Add(destination, slot);
+        return slot;
+    }
+
+    internal void ShowInlineStatus(Control banner, bool visible)
+    {
+        // Trade the page subtitle for progress in the same space. Errors can
+        // still expand to their full height, including on the narrowest phone.
+        var slot = _statusSlots[_destination];
+        if (banner.GetParent() is PanelContainer previous && previous != slot)
+        {
+            previous.GetChild<Label>(0).Visible = true;
+            banner.Reparent(slot, false);
+        }
+        else if (banner.GetParent() == null)
+            slot.AddChild(banner);
+        slot.GetChild<Label>(0).Visible = !visible;
+        banner.Visible = visible;
+    }
+
+    private VBoxContainer BuildDestination(LauncherDestination page)
+    {
+        var title = page.ToString();
         var destination = new VBoxContainer
         {
             Name = $"{title}Destination",
@@ -155,25 +184,24 @@ internal sealed partial class ActionSection
             Name = $"{title}DestinationHeader",
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
         };
-        heading.AddThemeConstantOverride("separation", LauncherViewLayoutMetrics.ScaleInt(4, _scale));
+        heading.AddThemeConstantOverride("separation", 0);
         var titleLabel = new StyledLabel(title, _scale, fontSize: _compact ? 28 : 34, align: HorizontalAlignment.Left);
         titleLabel.Name = $"{title}DestinationTitle";
         titleLabel.AddThemeColorOverride("font_color", LauncherComponentTheme.TextPrimary);
         heading.AddChild(titleLabel);
         var description = title switch
         {
-            "Saves" => "Keep your progress within reach.",
-            "Versions" => "Choose the build you want to play.",
-            "Mods" => "Make the next run your own.",
-            _ => "Get back to your game.",
+            "Saves" => "Manage your Steam Cloud saves.",
+            "Versions" => "Choose the version Play will launch.",
+            "Mods" => "Choose which mods load in Modded mode.",
+            _ => "Recovery, graphics and support.",
         };
         var subtitle = new StyledLabel(description, _scale, fontSize: 14, align: HorizontalAlignment.Left)
         {
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
         subtitle.AddThemeColorOverride("font_color", LauncherComponentTheme.TextSecondary);
-        heading.AddChild(subtitle);
-        heading.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8 * _scale), MouseFilter = Control.MouseFilterEnum.Ignore });
+        heading.AddChild(StatusSlot(page, subtitle));
         destination.AddChild(heading);
         return destination;
     }

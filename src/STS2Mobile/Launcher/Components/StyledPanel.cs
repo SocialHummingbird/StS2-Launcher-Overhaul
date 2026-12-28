@@ -13,7 +13,7 @@ internal sealed class StyledPanel : CenterContainer
 
     private VBoxContainer Content { get; }
 
-    internal StyledPanel(float scale, float widthRatio = 0.7f, bool compact = false)
+    internal StyledPanel(float scale, float widthRatio = 0.7f, bool compact = false, bool launcher = false)
     {
         _scale = scale;
         SetAnchorsPreset(LayoutPreset.FullRect);
@@ -23,6 +23,12 @@ internal sealed class StyledPanel : CenterContainer
         panelContainer.CustomMinimumSize = new Vector2(vpSize.X * widthRatio, 0);
 
         _panelStyle = BuildStyle(scale, compact);
+        if (compact && launcher)
+        {
+            _panelStyle.ContentMarginLeft = _panelStyle.ContentMarginRight = LauncherComponentTheme.ScaleInt(scale, 8);
+            _panelStyle.ContentMarginTop = LauncherComponentTheme.ScaleInt(scale, 10);
+            _panelStyle.ContentMarginBottom = LauncherComponentTheme.ScaleInt(scale, 6);
+        }
         panelContainer.AddThemeStyleboxOverride(LauncherComponentTheme.Panel, _panelStyle);
         AddChild(panelContainer);
 
@@ -38,6 +44,7 @@ internal sealed class StyledPanel : CenterContainer
         _baseContentMarginLeft = _panelStyle.ContentMarginLeft;
         _baseContentMarginRight = _panelStyle.ContentMarginRight;
         _baseContentMarginTop = _panelStyle.ContentMarginTop;
+        _baseContentMarginBottom = _panelStyle.ContentMarginBottom;
     }
 
     private readonly PanelContainer _panelContainer;
@@ -48,7 +55,7 @@ internal sealed class StyledPanel : CenterContainer
     private readonly float _baseContentMarginLeft;
     private readonly float _baseContentMarginRight;
     private readonly float _baseContentMarginTop;
-    private Vector3 _safeAreaContentInsets;
+    private readonly float _baseContentMarginBottom;
 
     internal PanelContainer Surface => _panelContainer;
 
@@ -58,16 +65,12 @@ internal sealed class StyledPanel : CenterContainer
     internal void OnPanelGuiInput(Action<InputEvent> handler)
         => _panelContainer.GuiInput += input => handler(input);
 
-    internal void UpdateSafeAreaContentInsets(int left, int top, int right)
+    internal void UpdateSafeAreaContentInsets(Vector4 insets)
     {
-        var insets = new Vector3(left, top, right);
-        if (insets == _safeAreaContentInsets)
-            return;
-
-        _safeAreaContentInsets = insets;
-        _panelStyle.ContentMarginLeft = _baseContentMarginLeft + left;
-        _panelStyle.ContentMarginTop = _baseContentMarginTop + top;
-        _panelStyle.ContentMarginRight = _baseContentMarginRight + right;
+        _panelStyle.ContentMarginLeft = _baseContentMarginLeft + insets.X;
+        _panelStyle.ContentMarginTop = _baseContentMarginTop + insets.Y;
+        _panelStyle.ContentMarginRight = _baseContentMarginRight + insets.Z;
+        _panelStyle.ContentMarginBottom = _baseContentMarginBottom + insets.W;
     }
 
     internal void UpdateSizeFromViewport(Vector2 vpSize)

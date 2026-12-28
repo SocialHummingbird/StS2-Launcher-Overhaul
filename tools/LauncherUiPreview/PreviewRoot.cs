@@ -111,9 +111,55 @@ public partial class PreviewRoot : Control
             return;
         }
 
+        if (ReadBool("layout-test", false))
+        {
+            var outputDirectory = Path.GetFullPath(Read("output", "layout"));
+            var failures = new List<string>();
+            var profiles = 0;
+            var screenshots = 0;
+            foreach (var (widthPx, heightPx, dpi) in new[]
+            {
+                (360, 800, 0), (390, 900, 0), (412, 915, 0), (900, 900, 0),
+                (1280, 800, 0), (915, 412, 0), (320, 640, 0), (740, 360, 0),
+                (640, 360, 0), (600, 960, 0), (1080, 2400, 480), (2448, 1848, 480),
+            })
+            {
+                var size = new Vector2I(widthPx, heightPx);
+                var profile = LauncherLayoutProfile.ForViewport(size, touchOptimized: true, dpi);
+                var viewport = BuildFixture(profile);
+                try
+                {
+                    var session = new LauncherUiInteractionTest.LayoutSession(
+                        _previewView, _previewRoot, viewport, profile, outputDirectory, failures, ApplyFixture);
+                    await session.RunAsync();
+                    profiles++;
+                    screenshots += session.Captures;
+                }
+                finally
+                {
+                    viewport.QueueFree();
+                    await NextFrames(2);
+                }
+            }
+            foreach (var failure in failures.Distinct())
+                GD.Print("LAYOUT_FAILURE=" + failure);
+            if (failures.Count > 0)
+                throw new InvalidOperationException($"{failures.Distinct().Count()} layout regressions. See LAYOUT_FAILURE above.");
+            var resultDirectory = Read("runtime-data-dir", "");
+            if (!string.IsNullOrWhiteSpace(resultDirectory))
+                File.WriteAllText(Path.Combine(resultDirectory, "layout-result.json"),
+                    System.Text.Json.JsonSerializer.Serialize(new { profiles, screenshots }));
+            GD.Print("PREVIEW_LAYOUT=passed");
+            GetTree().Quit();
+            return;
+        }
+
         var width = ReadInt("width", 1280);
         var height = ReadInt("height", 800);
-        var previewViewport = BuildFixture(new Vector2I(width, height));
+        var previewProfile = LauncherLayoutProfile.ForViewport(new Vector2I(width, height), ReadBool("touch", true));
+        var previewViewport = BuildFixture(previewProfile);
+        ApplyFixture(_previewView, Read("fixture", "ready"));
+        _previewView.SelectDestination(ReadDestination(Read("destination", "home")));
         await NextFrames(20);
         RenderingServer.ForceSync();
         RenderingServer.ForceDraw(swapBuffers: false, frameStep: 0d);
@@ -122,7 +168,7 @@ public partial class PreviewRoot : Control
 
         if (ReadBool("interaction-test", false))
         {
-            LauncherUiInteractionTest.AssertDashboardGeometry(_previewRoot);
+            LauncherUiInteractionTest.AssertDashboardGeometry(_previewRoot, previewProfile);
             await LauncherUiInteractionTest.RunAsync(_previewView, _previewRoot);
             await LauncherUiInteractionTest.AssertDownloadProgressMetricsFitAsync(_previewView, _previewRoot);
             await LauncherUiInteractionTest.AssertModsRefreshRejectsStaleCompletionAsync(_previewView, _previewRoot);
@@ -187,8 +233,9 @@ public partial class PreviewRoot : Control
         }
     }
 
-    private SubViewport BuildFixture(Vector2I viewportSize)
+    private SubViewport BuildFixture(LauncherLayoutProfile profile)
     {
+        var viewportSize = (Vector2I)profile.ViewportSize;
         var previewViewport = new SubViewport
         {
             Size = viewportSize,
@@ -205,18 +252,11 @@ public partial class PreviewRoot : Control
         previewViewport.AddChild(previewRoot);
         previewRoot.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-        var touchOptimized = ReadBool("touch", true);
-        var profile = LauncherLayoutProfile.ForViewport(
-            new Vector2(viewportSize.X, viewportSize.Y),
-            touchOptimized
-        );
         var view = new LauncherView(previewRoot, profile);
         _previewView = view;
         _previewRoot = previewRoot;
         if (ReadBool("interaction-test", false))
             LauncherUiInteractionTest.AssertSupportBeforeSignIn(view, previewRoot);
-        ApplyFixture(view, Read("fixture", "ready"));
-        view.SelectDestination(ReadDestination(Read("destination", "home")));
         GD.Print($"PREVIEW_PROFILE={profile}");
         return previewViewport;
     }
@@ -237,6 +277,7 @@ public partial class PreviewRoot : Control
                 view.ShowCodePrompt(wasIncorrect: false);
                 break;
             case "download":
+                view.SetSteamState(LauncherModel.SessionState.LoggedIn);
                 view.SetStatus("Downloading...", LauncherStatusSeverity.Working);
                 view.ShowDownloadAction("Download Game");
                 view.ShowDownloadProgress("Downloading public game files...");

@@ -50,19 +50,7 @@ internal sealed partial class LoginSection : VBoxContainer
         var credentialHelpLabel = CreateCredentialHelpLabel(scale, compact);
         AddChild(credentialHelpLabel);
 
-        var compactNativeLogin = compact && useNativeAndroidCredentialPanel;
-        _nativeLoginButton = new StyledButton(
-            compactNativeLogin ? CompactNativeLoginText() : "Sign in with Steam",
-            scale,
-            fontSize: compactNativeLogin
-                ? LauncherSectionMetrics.PrimaryButtonFontSize
-                : LauncherSectionMetrics.SecondaryButtonFontSize,
-            height: compactNativeLogin
-                ? CompactNativeLoginButtonHeight
-                : LauncherSectionMetrics.PrimaryButtonHeight
-        );
-        LauncherButtonStyles.ApplyPrimaryAction(_nativeLoginButton, scale);
-        SetCompactNativeLoginButtonText(_nativeLoginButton, _nativeLoginButton.Text, scale, compactNativeLogin);
+        _nativeLoginButton = CreateNativeLoginButton(scale);
         _nativeLoginButton.Visible = useNativeAndroidCredentialPanel;
         _nativeLoginButton.Disabled = !useNativeAndroidCredentialPanel;
         _nativeLoginButton.Pressed += OnNativeLoginPressed;

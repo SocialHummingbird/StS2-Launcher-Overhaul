@@ -16,10 +16,11 @@ internal sealed partial class LauncherView
         var color = LauncherPortalStatusFormatter.ColorFor(severity);
         var fullMessage = LauncherPortalStatusFormatter.MessageFor(text);
         var message = _profile.Compact ? LauncherPortalStatusFormatter.CompactMessageFor(text) : fullMessage;
+        if (_currentStatusSeverity != severity || _compactStatusFullMessage != fullMessage)
+            _compactStatusExpanded = ShouldAutoExpandCompactStatusDetails(severity);
         _compactStatusShortMessage = message;
         _compactStatusFullMessage = fullMessage;
         _currentStatusSeverity = severity;
-        _compactStatusExpanded = ShouldAutoExpandCompactStatusDetails(severity);
         _statusPhaseLabel.Text = label;
         _statusPhaseLabel.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, color);
         _statusAccent.Color = color;
@@ -68,8 +69,6 @@ internal sealed partial class LauncherView
         _compactStatusDetailsButton.AccessibilityName = _compactStatusDetailsButton.Text;
         _compactStatusDetailsButton.Disabled = !hasFullDetails;
         _compactStatusDetailsButton.MouseDefaultCursorShape = hasFullDetails ? Control.CursorShape.PointingHand : Control.CursorShape.Arrow;
-        _compactStatusDetailsCueLabel.Visible = false;
-        _compactStatusDetailsCueLabel.Text = expanded ? "Hide" : "Details";
     }
 
     private static bool ShouldAutoExpandCompactStatusDetails(LauncherStatusSeverity severity) => severity is LauncherStatusSeverity.Warning or LauncherStatusSeverity.Error;
@@ -77,8 +76,10 @@ internal sealed partial class LauncherView
     {
         var home = _destination == LauncherDestination.Home;
         var needsAttention = _currentStatusSeverity is LauncherStatusSeverity.Working or LauncherStatusSeverity.Warning or LauncherStatusSeverity.Error;
-        _statusCapsule.Visible = home && needsAttention;
-        _secondaryStatusBanner.Visible = !home && needsAttention;
+        var inline = !home || (_currentStatusSeverity == LauncherStatusSeverity.Working
+            && Actions.ReadyScrollTarget.IsVisibleInTree());
+        _statusCapsule.Visible = !inline && needsAttention;
+        Actions.ShowInlineStatus(_secondaryStatusBanner, inline && needsAttention);
     }
 
     private static LauncherViewSecondaryStatus BuildSecondaryStatusBanner(LauncherLayoutProfile profile)
@@ -87,6 +88,7 @@ internal sealed partial class LauncherView
         var panel = new PanelContainer
         {
             Name = "SecondaryStatusBanner",
+            MouseFilter = Control.MouseFilterEnum.Pass,
             Visible = false,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
         };
@@ -95,8 +97,7 @@ internal sealed partial class LauncherView
         style.SetBorderWidthAll(System.Math.Max(1, LauncherViewLayoutMetrics.ScaleInt(1, scale)));
         style.ContentMarginLeft = LauncherViewLayoutMetrics.ScaleInt(8, scale);
         style.ContentMarginRight = LauncherViewLayoutMetrics.ScaleInt(8, scale);
-        style.ContentMarginTop = LauncherViewLayoutMetrics.ScaleInt(6, scale);
-        style.ContentMarginBottom = LauncherViewLayoutMetrics.ScaleInt(6, scale);
+        style.ContentMarginTop = style.ContentMarginBottom = LauncherViewLayoutMetrics.ScaleInt(3, scale);
         panel.AddThemeStyleboxOverride(LauncherComponentTheme.Panel, style);
         var row = new HBoxContainer
         {
@@ -126,7 +127,7 @@ internal sealed partial class LauncherView
         return new LauncherViewSecondaryStatus(panel, severity, message, accent);
     }
 
-    private static (Control Capsule, Button CompactDetailButton, StyledLabel CompactDetailCue) BuildCompactStatusCapsule(StyledLabel statusPhaseLabel, StyledLabel statusLabel, ColorRect statusAccent, LauncherLayoutProfile profile)
+    private static (Control Capsule, Button CompactDetailButton) BuildCompactStatusCapsule(StyledLabel statusPhaseLabel, StyledLabel statusLabel, ColorRect statusAccent, LauncherLayoutProfile profile)
     {
         var scale = profile.Scale;
         var panel = new PanelContainer();
@@ -134,50 +135,29 @@ internal sealed partial class LauncherView
         panel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         panel.AddThemeStyleboxOverride(LauncherComponentTheme.Panel, BuildStatusStyle(scale, compact: true));
         var body = new VBoxContainer();
-        body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        body.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(CompactStatusBodySeparation, scale));
+        body.AddThemeConstantOverride("separation", LauncherViewLayoutMetrics.ScaleInt(6, scale));
         panel.AddChild(body);
-        statusAccent.CustomMinimumSize = new Vector2(0, LauncherViewLayoutMetrics.ScaleInt(CompactStatusAccentHeight, scale));
-        body.AddChild(statusAccent);
-        var headline = new GridContainer
-        {
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-        };
-        var phasePanel = new PanelContainer();
-        phasePanel.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
-        phasePanel.AddThemeStyleboxOverride(LauncherComponentTheme.Panel, BuildStatusPhaseStyle(scale, compact: true));
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", LauncherViewLayoutMetrics.ScaleInt(8, scale));
+        body.AddChild(row);
+        statusAccent.CustomMinimumSize = new Vector2(LauncherViewLayoutMetrics.ScaleInt(3, scale), 0);
+        row.AddChild(statusAccent);
         statusPhaseLabel.VerticalAlignment = VerticalAlignment.Center;
-        phasePanel.AddChild(statusPhaseLabel);
-        headline.AddChild(phasePanel);
-        headline.Columns = 1;
-        phasePanel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        body.AddChild(headline);
-        var detailButton = BuildCompactStatusDetailButton(scale);
-        // Container-managed text contributes its wrapped height to the status panel.
-        // A label anchored inside a Button can collapse to zero width on phones.
-        statusLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(statusPhaseLabel);
         statusLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        body.AddChild(statusLabel);
-        var detailCue = BuildCompactStatusDetailCue(scale);
-        detailCue.Visible = false;
-        body.AddChild(detailCue);
+        statusLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        statusLabel.VerticalAlignment = VerticalAlignment.Center;
+        row.AddChild(statusLabel);
+        var detailButton = BuildCompactStatusDetailButton(scale);
         body.AddChild(detailButton);
-        return (panel, detailButton, detailCue);
+        return (panel, detailButton);
     }
 
-    private const int CompactStatusBodySeparation = 5;
-    private const int CompactStatusAccentHeight = 3;
-    private const int CompactStatusPhaseHorizontalMargin = 7;
-    private const int CompactStatusPhaseVerticalMargin = 3;
-    private const int CompactStatusActionMinHeight = 24;
-    private const int CompactStatusDetailHeight = 44;
-    private const int CompactStatusDetailCueWidth = 62;
-    private const int CompactStatusDetailCueFontSize = LauncherSectionMetrics.CompactDetailLabelFontSize;
+    private const int CompactStatusDetailHeight = 48;
     private const int CompactStatusDetailHorizontalMargin = 8;
     private const int CompactStatusDetailVerticalMargin = 5;
-    private const int CompactStatusDetailRowGap = 6;
     private const int CompactStatusDetailRadius = 7;
-    private static (Control Capsule, Button CompactDetailButton, StyledLabel CompactDetailCue) BuildStatusCapsule(StyledLabel statusPhaseLabel, StyledLabel statusLabel, ColorRect statusAccent, LauncherLayoutProfile profile)
+    private static (Control Capsule, Button CompactDetailButton) BuildStatusCapsule(StyledLabel statusPhaseLabel, StyledLabel statusLabel, ColorRect statusAccent, LauncherLayoutProfile profile)
     {
         var scale = profile.Scale;
         if (profile.Compact)
@@ -194,7 +174,7 @@ internal sealed partial class LauncherView
         body.AddChild(statusAccent);
         var phasePanel = new PanelContainer();
         phasePanel.CustomMinimumSize = new Vector2(LauncherViewLayoutMetrics.ScaleInt(96, scale), 0);
-        phasePanel.AddThemeStyleboxOverride(LauncherComponentTheme.Panel, BuildStatusPhaseStyle(scale, compact: false));
+        phasePanel.AddThemeStyleboxOverride(LauncherComponentTheme.Panel, BuildStatusPhaseStyle(scale));
         var phaseBody = new VBoxContainer();
         phaseBody.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         phaseBody.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(1, scale));
@@ -204,7 +184,7 @@ internal sealed partial class LauncherView
         body.AddChild(phasePanel);
         statusLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         body.AddChild(statusLabel);
-        return (panel, null, null);
+        return (panel, null);
     }
 
     private static Button BuildCompactStatusDetailButton(float scale)
@@ -214,48 +194,13 @@ internal sealed partial class LauncherView
             Text = "",
             ClipText = true,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Pass,
             TooltipText = "Show full launcher status",
             MouseDefaultCursorShape = Control.CursorShape.PointingHand,
             CustomMinimumSize = new Vector2(0, LauncherViewLayoutMetrics.ScaleInt(CompactStatusDetailHeight, scale)),
         };
         ApplyCompactStatusDetailButtonStyle(button, scale);
         return button;
-    }
-
-    private static HBoxContainer BuildCompactStatusDetailRow(StyledLabel statusLabel, float scale)
-    {
-        var detailRow = new HBoxContainer
-        {
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-        };
-        detailRow.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        detailRow.OffsetLeft = LauncherViewLayoutMetrics.ScaleInt(CompactStatusDetailHorizontalMargin, scale);
-        detailRow.OffsetRight = -LauncherViewLayoutMetrics.ScaleInt(CompactStatusDetailHorizontalMargin, scale);
-        detailRow.OffsetTop = LauncherViewLayoutMetrics.ScaleInt(CompactStatusDetailVerticalMargin, scale);
-        detailRow.OffsetBottom = -LauncherViewLayoutMetrics.ScaleInt(CompactStatusDetailVerticalMargin, scale);
-        detailRow.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(CompactStatusDetailRowGap, scale));
-        statusLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        statusLabel.HorizontalAlignment = HorizontalAlignment.Left;
-        statusLabel.VerticalAlignment = VerticalAlignment.Center;
-        statusLabel.MouseFilter = Control.MouseFilterEnum.Ignore;
-        statusLabel.AutowrapMode = TextServer.AutowrapMode.Off;
-        statusLabel.ClipText = true;
-        statusLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        detailRow.AddChild(statusLabel);
-        return detailRow;
-    }
-
-    private static StyledLabel BuildCompactStatusDetailCue(float scale)
-    {
-        var detailCue = new StyledLabel("Details", scale, fontSize: CompactStatusDetailCueFontSize, align: HorizontalAlignment.Center);
-        detailCue.CustomMinimumSize = new Vector2(LauncherViewLayoutMetrics.ScaleInt(CompactStatusDetailCueWidth, scale), 0);
-        detailCue.VerticalAlignment = VerticalAlignment.Center;
-        detailCue.MouseFilter = Control.MouseFilterEnum.Ignore;
-        detailCue.ClipText = true;
-        detailCue.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        detailCue.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherComponentTheme.CyanAccent);
-        return detailCue;
     }
 
     private static void ApplyCompactStatusDetailButtonStyle(Button button, float scale)
@@ -286,19 +231,19 @@ internal sealed partial class LauncherView
         style.ContentMarginLeft = LauncherViewLayoutMetrics.ScaleInt(compact ? 8 : 10, scale);
         style.ContentMarginRight = LauncherViewLayoutMetrics.ScaleInt(compact ? 8 : 10, scale);
         style.ContentMarginTop = LauncherViewLayoutMetrics.ScaleInt(compact ? 7 : 8, scale);
-        style.ContentMarginBottom = LauncherViewLayoutMetrics.ScaleInt(compact ? 8 : 8, scale);
+        style.ContentMarginBottom = LauncherViewLayoutMetrics.ScaleInt(8, scale);
         return style;
     }
 
-    private static StyleBoxFlat BuildStatusPhaseStyle(float scale, bool compact)
+    private static StyleBoxFlat BuildStatusPhaseStyle(float scale)
     {
         var style = LauncherStyleBoxes.MakeFilled(LauncherComponentTheme.ButtonNormal, LauncherViewLayoutMetrics.ScaleInt(7, scale));
         style.BorderColor = LauncherComponentTheme.ButtonHover;
         style.SetBorderWidthAll(Math.Max(1, LauncherViewLayoutMetrics.ScaleInt(1, scale)));
-        style.ContentMarginLeft = LauncherViewLayoutMetrics.ScaleInt(compact ? CompactStatusPhaseHorizontalMargin : 8, scale);
-        style.ContentMarginRight = LauncherViewLayoutMetrics.ScaleInt(compact ? CompactStatusPhaseHorizontalMargin : 8, scale);
-        style.ContentMarginTop = LauncherViewLayoutMetrics.ScaleInt(compact ? CompactStatusPhaseVerticalMargin : 5, scale);
-        style.ContentMarginBottom = LauncherViewLayoutMetrics.ScaleInt(compact ? CompactStatusPhaseVerticalMargin : 5, scale);
+        style.ContentMarginLeft = LauncherViewLayoutMetrics.ScaleInt(8, scale);
+        style.ContentMarginRight = LauncherViewLayoutMetrics.ScaleInt(8, scale);
+        style.ContentMarginTop = LauncherViewLayoutMetrics.ScaleInt(5, scale);
+        style.ContentMarginBottom = LauncherViewLayoutMetrics.ScaleInt(5, scale);
         return style;
     }
 
@@ -316,12 +261,13 @@ internal sealed partial class LauncherView
             MouseFilter = Control.MouseFilterEnum.Stop,
         };
         shade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        var center = BuildDialogCenter();
         var box = BuildDialogBox(_scale);
-        overlay.Message = BuildDialogMessage("Preparing game files…", _profile);
+        overlay.Message = BuildDialogMessage("Preparing game files…", _scale);
+        overlay.Message.HorizontalAlignment = HorizontalAlignment.Center;
         box.AddChild(overlay.Message);
-        center.AddChild(box);
-        shade.AddChild(center);
+        var frame = CenterInSafeArea(shade, box);
+        frame.Resized += () => overlay.Message.CustomMinimumSize = new Vector2(
+            Math.Min(LauncherComponentTheme.DialogMessageWidth * _scale, frame.Size.X * 0.8f), 0);
         overlay.AddChild(shade);
         _parent.GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
         _parent.AddChild(overlay);

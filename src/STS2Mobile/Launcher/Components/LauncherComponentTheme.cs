@@ -10,12 +10,11 @@ internal static class LauncherComponentTheme
     internal const int ButtonRadius = 12;
     internal const int DialogButtonFontSize = 16;
     internal const int DialogButtonHeight = 58;
-    internal const int DialogButtonWidth = 156;
     internal const int DialogButtonSeparation = 12;
     internal const int DialogContentSeparation = 16;
     internal const int DialogMessageFontSize = 16;
     internal const int DialogMessageWidth = 440;
-    internal const int DialogPanelMargin = 24;
+    internal const int DialogPanelMargin = 16;
     internal const int DialogPanelRadius = 18;
     internal const int LineEditFontSize = 16;
     internal const int LineEditHeight = 52;
@@ -67,6 +66,7 @@ internal static class LauncherComponentTheme
     internal static readonly Color ProgressBackground = new("#202B39");
     internal static readonly Color ProgressFill = new("#86B5AF");
     internal static readonly Color ProgressFillCompact = new("#A6C7C4");
+    internal static readonly Color ProgressFillWithText = new("#27716D");
     internal static readonly Color ScreenBackground = new("#090D14");
     internal static readonly Color TextMuted = new("#8994A5");
     internal static readonly Color TextPrimary = new("#F3F1EC");

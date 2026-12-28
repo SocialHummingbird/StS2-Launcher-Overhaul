@@ -12,9 +12,9 @@ using STS2Mobile.Steam;
 
 namespace LauncherUiPreview;
 
-internal static class LauncherUiInteractionTest
+internal static partial class LauncherUiInteractionTest
 {
-    internal static void AssertDashboardGeometry(Control root)
+    internal static void AssertDashboardGeometry(Control root, LauncherLayoutProfile profile)
     {
         var home = FindUniqueVisibleNamed<Control>(root, "HomeDestination");
         var scroll = FindUniqueVisibleNamed<ScrollContainer>(root, "LauncherPrimaryScroll");
@@ -31,12 +31,13 @@ internal static class LauncherUiInteractionTest
         Expect(mark.Size.X > 0 && mark.Size.Y > 0 && mark.GetGlobalRect().End.Y <= scroll.GetGlobalRect().Position.Y,
             "The startup mark has no visible target in the header.");
         var navigation = FindUniqueVisibleNamed<Control>(root, "DestinationNavigation").GetGlobalRect();
-        var wide = VisibleNamedCount<Control>(root, "HomeWorkshop") > 0;
-        Expect(wide ? navigation.End.Y <= scroll.GetGlobalRect().Position.Y
+        Expect(profile.HeaderNavigation ? navigation.End.Y <= scroll.GetGlobalRect().Position.Y
             : navigation.Position.Y >= scroll.GetGlobalRect().End.Y, "Navigation overlapped the dashboard.");
-        var name = Descendants<Label>(root).Single(label => IsLiveAndVisible(label) && label.Text == "StS2 Launcher");
+        var name = FindUniqueVisibleNamed<Label>(root, "LauncherTitle");
+        Expect(name.AccessibilityName == "StS2 Launcher" && name.Text is "StS2 Launcher" or "StS2",
+            "Missing launcher name in the header.");
         var nameWidth = name.GetThemeFont("font").GetStringSize(name.Text, fontSize: name.GetThemeFontSize("font_size")).X;
-        Expect(name.Size.X >= nameWidth && name.Size.Y > 0, "The Steam status clipped the launcher name.");
+        Expect(name.Size.X >= nameWidth && name.Size.Y > 0, $"The Steam status clipped the launcher name ({name.Size.X}px available, {nameWidth}px required).");
     }
 
     internal static async Task AssertDownloadProgressMetricsFitAsync(LauncherView view, Control root)
@@ -171,21 +172,13 @@ internal static class LauncherUiInteractionTest
                 var root = new Control { Size = size, CustomMinimumSize = size };
                 viewport.AddChild(root);
                 root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-                var profile = LauncherLayoutProfile.ForViewport(size, touchOptimized: true);
-                // Desktop DisplayServer has no Android DPI. Exercise the actual
-                // view with the same supported DPI-derived scale instead.
-                var constructor = typeof(LauncherLayoutProfile).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single();
-                profile = (LauncherLayoutProfile)constructor.Invoke(new object[]
-                {
-                    profile.ViewportSize, scale, profile.PanelWidthRatio, profile.PanelHeightRatio,
-                    profile.ContentMaxWidth, profile.Mode, profile.TouchOptimized, profile.Compact, profile.CompactStackedActionRows,
-                });
+                var profile = LauncherLayoutProfile.ForViewport(size, touchOptimized: true, dpi: (int)(scale * 160));
                 var view = new LauncherView(root, profile);
                 view.ShowLaunchActions("Play", showUpdate: true);
                 view.SetModsPresentation(OverflowPresentation(6));
                 for (int i = 0; i < 5; i++)
                     await root.ToSignal(root.GetTree(), SceneTree.SignalName.ProcessFrame);
-                AssertDashboardGeometry(root);
+                AssertDashboardGeometry(root, profile);
                 Expect(Descendants<CheckButton>(FindUniqueVisibleNamed<Control>(root, "HomeWorkshopRows"))
                     .Count(IsLiveAndVisible) == 4, "Fold shortcuts must leave the full list on Mods.");
                 var dependency = FindUniqueVisibleNamed<CheckButton>(root, "HomeMod1");
@@ -198,7 +191,7 @@ internal static class LauncherUiInteractionTest
                     Expect(switchHeight >= 20 * scale, $"Workshop {state} switch is only {switchHeight / scale:0.#} dp tall.");
                 }
                 await Resize(new Vector2I(1080, 2220));
-                AssertDashboardGeometry(root);
+                AssertDashboardGeometry(root, profile.WithSize(root.Size));
                 Expect(VisibleNamedCount<Control>(root, "HomeWorkshop") == 0
                     && VisibleNamedCount<Button>(root, "HomeShortcutMods") == 1,
                     "Folding should replace the Workshop column with a Mods card.");
@@ -210,7 +203,7 @@ internal static class LauncherUiInteractionTest
                     "Unfolding lost the selected destination.");
                 view.SelectDestination(LauncherDestination.Home);
                 await Resize(size);
-                AssertDashboardGeometry(root);
+                AssertDashboardGeometry(root, profile);
                 Expect(VisibleNamedCount<Control>(root, "HomeWorkshopRows") == 1
                     && FindUniqueVisibleNamed<Button>(root, "HomeModded").ButtonPressed,
                     "Unfolding did not restore the Workshop column and launch mode.");
@@ -294,13 +287,17 @@ internal static class LauncherUiInteractionTest
                 Expect(tapCount == press + 1, "A tap on the scrolled mod switch must activate it once: " + Geometry());
             }
             lastToggle.Pressed -= CountPress;
-            var lastRow = Descendants<PanelContainer>(FindUniqueVisibleNamed<Control>(root, "ModsList"))
-                .Last(row => IsLiveAndVisible(row) && row.Name == "ModRow");
+            // Godot renames siblings with duplicate names. Looking for "ModRow"
+            // by name can target the first row, even when it is off screen.
+            var lastRow = FindUniqueVisibleNamed<Control>(root, "ModsList")
+                .GetChildren().OfType<PanelContainer>().Last(IsLiveAndVisible);
+            Expect(lastRow.IsAncestorOf(lastToggle), "The drag fixture must use the row containing the last switch.");
             foreach (var target in new Control[] { lastRow, lastToggle })
             {
                 scroll.ScrollVertical = (int)(bar.MaxValue - bar.Page);
                 await Frames(3);
                 var start = target.GetGlobalRect().GetCenter();
+                Expect(scroll.GetGlobalRect().HasPoint(start), $"Drag started off screen at {start}: " + Geometry());
                 var delta = new Vector2(0, 48);
                 var before = scroll.ScrollVertical;
                 var viewport = root.GetViewport();
@@ -791,7 +788,7 @@ internal static class LauncherUiInteractionTest
         var help = FindUniqueVisibleNamed<Control>(root, "HelpDestination");
         var guidance = FindUniqueVisibleNamed<Label>(root, "HelpRecoveryGuidance");
         Expect(
-            guidance.Text == "If preparation requires a redownload, use Redownload selected version; do not uninstall or clear app data. If the game starts but does not appear, try Safe Start. Create a support report if either problem repeats.",
+            guidance.Text == "If the game won’t open, try Safe Start. Repair files with Redownload selected version in Versions. Do not uninstall or clear app data. If it happens again, create a support report.",
             "Help did not show the exact recovery guidance."
         );
 
@@ -1444,7 +1441,7 @@ internal static class LauncherUiInteractionTest
         view.ShowSaveSyncConflict(() => steamChoice++, () => deviceChoice++);
         AssertConfirmation(
             root,
-            "Saves changed on this device and in Steam Cloud. Choose which copy to keep; the other copy will be replaced. Vanilla and modded saves remain separate.",
+            "Saves changed on this device and in Steam Cloud. Choose which copy to keep. It will replace the other copy. Vanilla and modded saves remain separate.",
             "Use Steam saves",
             "Use this device"
         );

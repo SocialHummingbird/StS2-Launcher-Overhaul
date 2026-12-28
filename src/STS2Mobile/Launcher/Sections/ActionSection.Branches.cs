@@ -79,7 +79,7 @@ internal sealed partial class ActionSection
         branchDropdown.AccessibilityDescription = "Select the game version Play will use.";
         branchDropdown.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         branchDropdown.CustomMinimumSize = new Vector2(0, LauncherViewLayoutMetrics.ScaleInt(LauncherSectionMetrics.SecondaryButtonHeight, scale));
-        LauncherButtonStyles.ApplyDropdownAction(branchDropdown, scale, compact ? LauncherSectionMetrics.PrimaryButtonFontSize : LauncherSectionMetrics.SecondaryButtonFontSize, compact);
+        LauncherButtonStyles.ApplyDropdownAction(branchDropdown, scale, LauncherSectionMetrics.SecondaryButtonFontSize, compact);
         branchDropdown.ItemSelected += ApplyGameBranch;
         group.AddChild(branchDropdown);
         var branchHelpLabel = new StyledLabel("", scale, fontSize: compact ? LauncherSectionMetrics.CompactDetailLabelFontSize : LauncherSectionMetrics.ProgressFontSize, align: HorizontalAlignment.Left);
@@ -89,6 +89,7 @@ internal sealed partial class ActionSection
         branchHelpLabel.MouseFilter = MouseFilterEnum.Ignore;
         branchHelpLabel.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherViewLayoutMetrics.LogTitleColor);
         group.AddChild(branchHelpLabel);
+        branchHelpLabel.ReserveWrapSpace(Px(480));
         AddChild(group);
         return (group, branchDropdown, branchHelpLabel);
     }

@@ -8,10 +8,11 @@ internal sealed partial class CodeSection
     private static LineEdit CreateCodeField(float scale, bool compact)
     {
         var field = new StyledLineEdit(
-            compact ? "ABC123" : "Steam Guard code",
+            compact ? "Code" : "Steam Guard code",
             scale,
             keyboardType: DisplayServer.VirtualKeyboardType.Default
         );
+        field.AccessibilityName = "Steam Guard code";
         field.MaxLength = LauncherSectionMetrics.CodeMaxLength;
         field.Alignment = HorizontalAlignment.Center;
         field.CustomMinimumSize = new Vector2(

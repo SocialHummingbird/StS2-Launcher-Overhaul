@@ -308,12 +308,17 @@ internal sealed partial class ActionSection : VBoxContainer
         return group;
     }
 
-    private static Container BuildCompactActionRow(Container parent, float scale, bool compactStackedActionRows)
+    private GridContainer BuildActionGrid(string name)
     {
-        Container row = compactStackedActionRows ? new VBoxContainer() : new HBoxContainer();
-        row.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        row.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(CompactActionSeparation, scale));
-        parent.AddChild(row);
+        var row = new GridContainer
+        {
+            Name = name,
+            Columns = _compactStackedActionRows ? 1 : 2,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        };
+        row.AddThemeConstantOverride("h_separation", Px(CompactActionSeparation));
+        row.AddThemeConstantOverride("v_separation", Px(CompactActionSeparation));
+        row.Resized += () => row.Columns = row.Size.X >= Px(480) ? 2 : 1;
         return row;
     }
 }

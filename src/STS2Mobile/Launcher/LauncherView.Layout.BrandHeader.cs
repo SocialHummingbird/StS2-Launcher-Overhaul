@@ -27,9 +27,12 @@ internal sealed partial class LauncherView
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
         };
         row.AddChild(mark);
-        var title = new StyledLabel(Steam.SaveSyncService.CloudReadOnly ? "StS2 WSS Test" : "StS2 Launcher",
+        var name = Steam.SaveSyncService.CloudReadOnly ? "StS2 WSS Test" : "StS2 Launcher";
+        var title = new StyledLabel(name,
             scale, fontSize: 18, align: HorizontalAlignment.Left)
         {
+            Name = "LauncherTitle",
+            AccessibilityName = name,
             SizeFlagsHorizontal = profile.Compact ? Control.SizeFlags.ExpandFill : Control.SizeFlags.ShrinkBegin,
             ClipText = profile.Compact,
             TextOverrunBehavior = profile.Compact ? TextServer.OverrunBehavior.TrimEllipsis : TextServer.OverrunBehavior.NoTrimming,
@@ -41,46 +44,52 @@ internal sealed partial class LauncherView
         {
             Name = "SteamStatus",
             VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
         };
+        var font = status.GetThemeFont("font");
+        var textWidth = font.GetStringSize("Steam • Connecting", fontSize: Px(13)).X;
+        status.CustomMinimumSize = new Vector2(textWidth, 0);
         status.AddThemeColorOverride("font_color", LauncherComponentTheme.TextSecondary);
         row.AddChild(status);
         header.AddChild(new ColorRect { Color = new Color("#ffffff16"), CustomMinimumSize = new Vector2(0, Px(1)) });
         return (header, row, mark, title, status);
     }
 
+    private bool _shortHeader;
+
     // The same activity survives folding. Move the navigation, keeping the current destination and live controls.
-    private void UpdateDashboardLayout(Vector2 size)
+    private void UpdateDashboardLayout(LauncherLayoutProfile profile)
     {
-        var profile = LauncherLayoutProfile.ForViewport(size, _profile.TouchOptimized);
-        var width = size.X / _scale;
-        var wide = !profile.Compact && width >= 740;
-        _brandTitle.AddThemeFontSizeOverride("font_size", LauncherViewLayoutMetrics.ScaleInt(width < 360 ? 16 : 18, _scale));
-        if (_wideDashboard == wide)
+        var wide = profile.Mode == LauncherLayoutMode.Wide;
+        Actions.SetDashboardLayout(wide, profile.ShortLandscape);
+        _backdrop.SetWide(wide);
+        var width = profile.ViewportSize.X / _scale;
+        // With a landscape cutout, keep the navigation and Steam status intact.
+        _brandTitle.Text = profile.ShortLandscape && width < 560
+            ? (Steam.SaveSyncService.CloudReadOnly ? "WSS Test" : "StS2")
+            : _brandTitle.AccessibilityName;
+        var smallTitle = width < 325 || (profile.ShortLandscape && width < 650);
+        var fontSize = smallTitle ? 15 : width < 360 || (profile.HeaderNavigation && width < 720) ? 16 : 18;
+        _brandTitle.AddThemeFontSizeOverride("font_size", LauncherViewLayoutMetrics.ScaleInt(fontSize, _scale));
+        var shortHeader = profile.HeaderNavigation && profile.ShortLandscape;
+        if (_headerNavigation == profile.HeaderNavigation && shortHeader == _shortHeader)
             return;
 
-        _wideDashboard = wide;
-        _brandTitle.ClipText = !wide;
-        _brandTitle.TextOverrunBehavior = wide ? TextServer.OverrunBehavior.NoTrimming : TextServer.OverrunBehavior.TrimEllipsis;
-        _brandTitle.SizeFlagsHorizontal = wide ? Control.SizeFlags.ShrinkBegin : Control.SizeFlags.ExpandFill;
-        var parent = wide ? (Container)_brandRow : _content;
-        _destinationNavigationFrame.Reparent(parent, false);
-        if (wide)
+        _headerNavigation = profile.HeaderNavigation;
+        _shortHeader = shortHeader;
+        _brandTitle.ClipText = !_headerNavigation;
+        _brandTitle.TextOverrunBehavior = _headerNavigation ? TextServer.OverrunBehavior.NoTrimming : TextServer.OverrunBehavior.TrimEllipsis;
+        _brandTitle.SizeFlagsHorizontal = _headerNavigation ? Control.SizeFlags.ShrinkBegin : Control.SizeFlags.ExpandFill;
+        var parent = _headerNavigation ? (Container)_brandRow : _content;
+        if (_destinationNavigationFrame.GetParent() != parent)
+            _destinationNavigationFrame.Reparent(parent, false);
+        if (_headerNavigation)
             parent.MoveChild(_destinationNavigationFrame, _steamStatus.GetIndex());
-        else if (_destinationSafeAreaSpacer != null)
-            parent.MoveChild(_destinationNavigationFrame, _destinationSafeAreaSpacer.GetIndex());
         for (var i = 0; i < _destinationButtons.Length; i++)
         {
             var button = _destinationButtons[i];
-            ConfigureNavigationButton(button, i, wide, _scale);
+            ConfigureNavigationButton(button, i, _headerNavigation, _scale, shortHeader);
             ApplyDestinationButtonStyle(button, button.ButtonPressed);
-        }
-        Actions.SetDashboardWidth(wide);
-        _backdrop.SetWide(wide);
-        _systemSafeAreaInsets = new Vector4(-1, -1, -1, -1);
-        if (wide && _destinationSafeAreaSpacer != null)
-        {
-            _destinationSafeAreaSpacer.CustomMinimumSize = Vector2.Zero;
-            _panel.UpdateSafeAreaContentInsets(0, 0, 0);
         }
     }
 

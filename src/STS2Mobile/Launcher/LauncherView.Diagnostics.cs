@@ -8,8 +8,18 @@ internal sealed partial class LauncherView
     {
         DiagnosticsDrawer.Visible = true;
         SetDiagnosticsToggleText(DiagnosticsToggle, _profile, visible: true);
-        if (_profile.Compact)
-            ScrollCompactPrimaryTo(DiagnosticsDrawer);
+        // The user explicitly asked to see the log. Wait for its height to
+        // be included in the scroll range and leave the tab alone if closed.
+        var request = ++_scrollRequest;
+        RenderingServer.Singleton.Connect(RenderingServer.SignalName.FramePostDraw, Callable.From(() =>
+        {
+            if (request != _scrollRequest || !GodotObject.IsInstanceValid(Log) || !Log.IsVisibleInTree())
+                return;
+            var bounds = PrimaryScroll.GetGlobalRect();
+            var log = Log.GetGlobalRect();
+            var delta = Mathf.Min(log.Position.Y - bounds.Position.Y, Mathf.Max(0, log.End.Y - bounds.End.Y));
+            PrimaryScroll.ScrollVertical += Mathf.CeilToInt(delta);
+        }), (uint)GodotObject.ConnectFlags.OneShot);
     }
 
     private const int CompactDiagnosticsLogFontSize = 15;

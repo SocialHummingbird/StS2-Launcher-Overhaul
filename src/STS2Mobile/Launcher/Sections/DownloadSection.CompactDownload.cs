@@ -4,15 +4,6 @@ using System;
 namespace STS2Mobile.Launcher.Sections;
 internal sealed partial class DownloadSection
 {
-    private void MoveCompactProgressControlsNearPrimaryAction()
-    {
-        if (!_compact)
-            return;
-        MoveChild(_progressLabel, _downloadButton.GetIndex() + 1);
-        MoveChild(_progressBar, _progressLabel.GetIndex() + 1);
-        MoveChild(_pauseButton, _progressBar.GetIndex() + 1);
-    }
-
     private static readonly CompactButtonDetailLabelSpec CompactDownloadActionLabels = new(CompactDownloadActionBodyName, CompactDownloadActionTitleName, CompactDownloadActionDetailName, CompactDownloadActionTitleFontSize, CompactDownloadActionDetailFontSize, CompactDownloadActionHorizontalMargin, CompactDownloadActionVerticalMargin);
     private void SetCompactDownloadButtonText(Button button, string text) => CompactButtonDetailLabels.Apply(button, text, _scale, _compact, CompactDownloadActionLabels);
     private static string CompactDownloadButtonText(string text, bool compact)
