@@ -28,37 +28,50 @@ internal sealed partial class DownloadSection
         CompactButtonDetailLabels.Apply(button, $"{title}\n{detail}", _scale, enabled: true, CompactVersionActionLabels);
     }
 
-    private void MoveCompactPrimaryInstallControlsBeforeVersionDetails()
+    private static BoxContainer BuildCompactRow(float scale, bool compactStackedActionRows)
     {
-        if (!_compact)
-            return;
-        MoveChild(_compactSelectedVersionPanel, _branchDetailsToggle.GetIndex());
-        MoveChild(_downloadButton, _branchDetailsToggle.GetIndex());
-    }
-
-    private static Container BuildCompactVersionControlsRow(float scale, bool compactStackedActionRows)
-    {
-        Container row = compactStackedActionRows ? new VBoxContainer() : new HBoxContainer();
-        row.Visible = false;
+        var row = new BoxContainer { Vertical = compactStackedActionRows };
         row.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         row.AddThemeConstantOverride(LauncherViewLayoutMetrics.ThemeSeparation, LauncherViewLayoutMetrics.ScaleInt(6, scale));
         return row;
     }
 
+    internal void UpdateViewportProfile(LauncherLayoutProfile profile)
+    {
+        if (!_compact || _compactStackedActionRows == profile.CompactStackedActionRows)
+            return;
+        _compactStackedActionRows = profile.CompactStackedActionRows;
+        _compactVersionControlsRow.Vertical = _compactStackedActionRows;
+        _compactInstallRow.Vertical = _compactStackedActionRows;
+        _compactProgressRow.Vertical = _compactStackedActionRows;
+        UpdateBranchHelpText();
+        FitVersionSummary();
+    }
+
+    private Vector2 VersionSummaryMinimum() => new(0, LauncherViewLayoutMetrics.ScaleInt(
+        _compactStackedActionRows ? LauncherSectionMetrics.CompactStackedVersionSummaryHeight
+            : LauncherSectionMetrics.CompactVersionSummaryHeight, _scale));
+
+    private void FitVersionSummary()
+    {
+        var padding = LauncherViewLayoutMetrics.ScaleInt(LauncherSectionMetrics.CompactVersionSummaryVerticalMargin, _scale);
+        var wrappedHeight = _compactSelectedVersionLabel.GetMinimumSize().Y + 2 * padding;
+        _compactSelectedVersionPanel.CustomMinimumSize = VersionSummaryMinimum().Max(new Vector2(0, wrappedHeight));
+    }
+
     private string CompactSelectedVersionHeadline()
     {
-        if (_compactStackedActionRows)
-        {
-            return $"Version: {SteamGameBranch.CompactDisplayName(_gameBranch, CompactSelectedVersionStackedBranchLimit)}\n" + $"{CompactInstallFileScope(_gameBranch)} | Change version";
-        }
-
-        return $"Version: {SteamGameBranch.CompactDisplayName(_gameBranch, CompactSelectedVersionBranchLimit)} | {CompactInstallFileScope(_gameBranch)} | Change";
+        var limit = _compactStackedActionRows ? CompactSelectedVersionStackedBranchLimit : CompactSelectedVersionBranchLimit;
+        var name = SteamGameBranch.Normalize(_gameBranch) == SteamGameBranch.Public
+            ? "Public" : SteamGameBranch.CompactDisplayName(_gameBranch, limit);
+        return $"{name}\n{CompactInstallFileScope(_gameBranch)}";
     }
 
     private string CompactInstallVersionHelpText()
     {
-        var branchLimit = _compactStackedActionRows ? CompactVersionHelpStackedBranchLimit : CompactVersionHelpBranchLimit;
-        return $"Files for: {SteamGameBranch.CompactDisplayName(_gameBranch, branchLimit)} | {CompactInstallFileScope(_gameBranch)}\n" + LauncherBranchCatalog.SelectedOptionCompactStatus(_gameBranch, _availableBranches) + "\nChecked before replacement; saves and other branches stay in place";
+        return $"{SteamGameBranch.DisplayName(_gameBranch)} · {CompactInstallFileScope(_gameBranch)}\n"
+            + LauncherBranchCatalog.SelectedOptionCompactStatus(_gameBranch, _availableBranches) + "\n"
+            + "Files are checked before replacement. Saves and other branches stay in place.";
     }
 
     private static string CompactInstallFileScope(string branch) => string.Equals(SteamGameBranch.Normalize(branch), SteamGameBranch.Public, StringComparison.OrdinalIgnoreCase) ? "Default files" : "Separate files";
@@ -91,7 +104,7 @@ internal sealed partial class DownloadSection
         };
         dropdown.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         dropdown.CustomMinimumSize = new Vector2(0, LauncherViewLayoutMetrics.ScaleInt(compact ? LauncherSectionMetrics.PrimaryButtonHeight : LauncherSectionMetrics.SecondaryButtonHeight, scale));
-        LauncherButtonStyles.ApplyDropdownAction(dropdown, scale, compact ? LauncherSectionMetrics.PrimaryButtonFontSize : LauncherSectionMetrics.SecondaryButtonFontSize, compact);
+        LauncherButtonStyles.ApplyDropdownAction(dropdown, scale, LauncherSectionMetrics.SecondaryButtonFontSize, compact);
         dropdown.ItemSelected += ApplyGameBranch;
         return dropdown;
     }
@@ -114,6 +127,7 @@ internal sealed partial class DownloadSection
         button.Pressed += () => RefreshGameVersionsRequested?.Invoke();
         if (compact)
         {
+            button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             SetCompactVersionActionButtonText(button, "Refresh Versions", "Update branch list");
         }
 
@@ -135,13 +149,7 @@ internal sealed partial class DownloadSection
     {
         var label = new StyledLabel("", scale, fontSize: compact ? CompactVersionHelpFontSize : LauncherSectionMetrics.ProgressFontSize, align: HorizontalAlignment.Left);
         label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        label.ClipText = compact;
         label.VerticalAlignment = VerticalAlignment.Center;
-        if (compact)
-        {
-            label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-            label.CustomMinimumSize = new Vector2(0, LauncherViewLayoutMetrics.ScaleInt(CompactVersionHelpHeight, scale));
-        }
 
         label.MouseFilter = MouseFilterEnum.Ignore;
         label.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherViewLayoutMetrics.LogTitleColor);
@@ -157,8 +165,10 @@ internal sealed partial class DownloadSection
             Visible = compact,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+            AccessibilityName = "Select game version",
             TooltipText = "Change game version for local files",
-            CustomMinimumSize = new Vector2(0, LauncherViewLayoutMetrics.ScaleInt(_compactStackedActionRows ? LauncherSectionMetrics.CompactStackedVersionSummaryHeight : LauncherSectionMetrics.CompactVersionSummaryHeight, scale)),
+            CustomMinimumSize = VersionSummaryMinimum(),
+            MouseFilter = MouseFilterEnum.Pass,
         };
         ApplySelectedVersionSummaryButtonStyle(button, scale, compact);
         button.Pressed += OpenCompactBranchDetailsFromSelectedVersion;
@@ -171,22 +181,15 @@ internal sealed partial class DownloadSection
         {
             VerticalAlignment = VerticalAlignment.Center,
         };
-        label.AutowrapMode = _compactStackedActionRows ? TextServer.AutowrapMode.WordSmart : compact ? TextServer.AutowrapMode.Off : TextServer.AutowrapMode.WordSmart;
-        label.ClipText = compact && !_compactStackedActionRows;
-        if (compact && !_compactStackedActionRows)
-            label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        if (compact)
-        {
-            label.CustomMinimumSize = new Vector2(0, LauncherViewLayoutMetrics.ScaleInt(_compactStackedActionRows ? LauncherSectionMetrics.CompactStackedVersionSummaryHeight : LauncherSectionMetrics.CompactVersionSummaryHeight, scale));
-        }
-
+        label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         label.MouseFilter = MouseFilterEnum.Ignore;
         label.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         label.OffsetLeft = LauncherViewLayoutMetrics.ScaleInt(LauncherSectionMetrics.CompactVersionSummaryHorizontalMargin, scale);
         label.OffsetRight = -LauncherViewLayoutMetrics.ScaleInt(LauncherSectionMetrics.CompactVersionSummaryHorizontalMargin, scale);
-        label.OffsetTop = LauncherViewLayoutMetrics.ScaleInt(LauncherSectionMetrics.CompactVersionSummaryVerticalMargin, scale);
-        label.OffsetBottom = -LauncherViewLayoutMetrics.ScaleInt(LauncherSectionMetrics.CompactVersionSummaryVerticalMargin, scale);
+
         label.Visible = compact;
+        if (compact)
+            label.MinimumSizeChanged += FitVersionSummary;
         label.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherComponentTheme.TextSecondary);
         return label;
     }

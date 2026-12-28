@@ -1,32 +1,17 @@
 using Godot;
+using STS2Mobile.Launcher.Components;
 
 namespace STS2Mobile.Launcher.Sections;
 
 internal sealed partial class LoginSection
 {
-    private const int CompactNativeLoginButtonHeight = LauncherSectionMetrics.CodeInputHeight;
-
-    private static readonly CompactButtonDetailLabelSpec CompactNativeLoginLabels =
-        CompactButtonDetailLabelSpec.Default(
-            "CompactNativeLoginBody",
-            "CompactNativeLoginTitle",
-            "CompactNativeLoginDetail"
-        );
-
-    private static string CompactNativeLoginText()
-        => "Sign in with Steam\nAndroid login";
-
-    private static void SetCompactNativeLoginButtonText(
-        Button button,
-        string text,
-        float scale,
-        bool compactNativeLogin
-    )
-        => CompactButtonDetailLabels.Apply(
-            button,
-            text,
-            scale,
-            compactNativeLogin,
-            CompactNativeLoginLabels
-        );
+    private static Button CreateNativeLoginButton(float scale)
+    {
+        var button = new StyledButton("Sign in with Steam", scale, fontSize: LauncherSectionMetrics.PrimaryButtonFontSize)
+        {
+            AccessibilityDescription = "Opens the Android sign-in form.",
+        };
+        LauncherButtonStyles.ApplyPrimaryAction(button, scale);
+        return button;
+    }
 }

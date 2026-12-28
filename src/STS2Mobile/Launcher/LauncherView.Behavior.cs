@@ -7,10 +7,7 @@ internal sealed partial class LauncherView
     internal void UpdateViewportSize(Vector2 viewportSize)
     {
         _panel.UpdateSizeFromViewport(viewportSize, _profile.PanelHeightRatio);
-        UpdateDashboardLayout(viewportSize);
-        UpdateCompactStickyTaskHeader(viewportSize);
-        UpdateCompactSectionResponsiveRows(viewportSize);
-        UpdateDiagnosticsLogViewport(viewportSize);
+        Reflow(viewportSize);
         UpdateKeyboardOffset();
         RequestAndroidCompositionRefresh();
     }
@@ -25,7 +22,7 @@ internal sealed partial class LauncherView
         _parent.AddChild(BuildConfirmationDialog(message, CurrentConfirmationProfile(), onConfirmed, confirmText: confirmText, cancelText: cancelText));
     }
 
-    internal void ShowSaveSyncConflict(Action useSteamSaves, Action useDeviceSaves) => ShowConfirmation("Saves changed on this device and in Steam Cloud. Choose which copy to keep; the other copy will be replaced. Vanilla and modded saves remain separate.", useDeviceSaves, useSteamSaves, confirmText: "Use this device", cancelText: "Use Steam saves");
+    internal void ShowSaveSyncConflict(Action useSteamSaves, Action useDeviceSaves) => ShowConfirmation("Saves changed on this device and in Steam Cloud. Choose which copy to keep. It will replace the other copy. Vanilla and modded saves remain separate.", useDeviceSaves, useSteamSaves, confirmText: "Use this device", cancelText: "Use Steam saves");
     internal void ShowGetSavesOverwriteConfirmation(Action onConfirmed, Action onCancelled) => ShowConfirmation("Steam saves differ from this device. Getting them will replace or delete vanilla and modded saves on this device. Continue?", onConfirmed, onCancelled, confirmText: "Get saves from Steam", cancelText: "Cancel");
     internal void ShowSendSavesOverwriteConfirmation(Action onConfirmed, Action onCancelled) => ShowConfirmation("This device differs from Steam. Sending these saves will replace or delete vanilla and modded saves in Steam Cloud. Continue?", onConfirmed, onCancelled, confirmText: "Send saves to Steam", cancelText: "Cancel");
     internal void ShowConfirmation(string message, Action onConfirmed, Action onCancelled)
@@ -41,7 +38,7 @@ internal sealed partial class LauncherView
     private LauncherLayoutProfile CurrentConfirmationProfile()
     {
         var viewportSize = _parent.GetViewport()?.GetVisibleRect().Size ?? _profile.ViewportSize;
-        return viewportSize.X > 0f && viewportSize.Y > 0f ? LauncherLayoutProfile.ForViewport(viewportSize, _profile.TouchOptimized) : _profile;
+        return _profile.WithSize(viewportSize);
     }
 
     internal void UpdateKeyboardOffset()
@@ -72,14 +69,10 @@ internal sealed partial class LauncherView
         _keyboardFocusScrollTarget = field;
         _keyboardOverlap = overlap;
         var frame = PrimaryScroll.GetChild<MarginContainer>(0);
-        if (overlap == 0)
-        {
-            frame.RemoveThemeConstantOverride("margin_bottom");
-            return;
-        }
-
         var padding = LauncherViewLayoutMetrics.ScaleInt(8, _scale);
-        frame.AddThemeConstantOverride("margin_bottom", overlap + padding);
+        frame.AddThemeConstantOverride("margin_bottom", Math.Max(ScrollClearance(_scale), overlap + padding));
+        if (overlap == 0)
+            return;
         // ScrollContainer clamps against the old range until the next layout pass.
         _parent.GetTree().Connect(SceneTree.SignalName.ProcessFrame, Callable.From(() =>
         {
@@ -119,22 +112,18 @@ internal sealed partial class LauncherView
         }
     }
 
-    private void UpdateCompactStickyTaskHeader(Vector2 viewportSize)
+    private void Reflow(Vector2 viewportSize)
     {
-        if (!_profile.Compact || !GodotObject.IsInstanceValid(_compactStickyTaskHeader) || !GodotObject.IsInstanceValid(_compactCurrentTaskButton) || !GodotObject.IsInstanceValid(_compactWorkflowStrip))
-        {
+        var insets = _systemSafeAreaInsets;
+        var usable = viewportSize - new Vector2(insets.X + insets.Z, insets.Y + insets.W);
+        var profile = _profile.WithSize(usable.Max(Vector2.One));
+        UpdateDashboardLayout(profile);
+        Log.CustomMinimumSize = new Vector2(0, DiagnosticsLogHeight(profile));
+        if (!profile.Compact)
             return;
-        }
-
-        var profile = viewportSize.X > 0f && viewportSize.Y > 0f ? LauncherLayoutProfile.ForViewport(viewportSize, _profile.TouchOptimized) : _profile;
-        ApplyCompactStickyTaskHeaderLayout(_compactStickyTaskHeader, _compactCurrentTaskButton, _compactWorkflowStrip, profile);
-    }
-
-    private void UpdateCompactSectionResponsiveRows(Vector2 viewportSize)
-    {
-        if (!_profile.Compact || !GodotObject.IsInstanceValid(Code))
-            return;
-        var profile = viewportSize.X > 0f && viewportSize.Y > 0f ? LauncherLayoutProfile.ForViewport(viewportSize, _profile.TouchOptimized) : _profile;
+        if (GodotObject.IsInstanceValid(_compactStickyTaskHeader))
+            ApplyCompactStickyTaskHeaderLayout(_compactStickyTaskHeader, _compactCurrentTaskButton, _compactWorkflowStrip, profile);
         Code.UpdateViewportProfile(profile);
+        Download.UpdateViewportProfile(profile);
     }
 }

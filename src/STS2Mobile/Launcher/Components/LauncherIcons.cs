@@ -22,6 +22,10 @@ internal static class LauncherIcons
         return Rasterize($"<g fill='none' stroke='#ffffff' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'>{path}</g>", 24, scale);
     }
 
+    internal static Texture2D Dropdown(float scale) => Rasterize(
+        "<path d='m5 9 7 7 7-7' fill='none' stroke='#bcc9d5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/>",
+        24, scale * 0.8f);
+
     internal static Texture2D Switch(bool on, float scale)
     {
         var track = on ? "#ffca76" : "#3e4d63";

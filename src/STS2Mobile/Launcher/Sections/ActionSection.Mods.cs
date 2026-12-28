@@ -54,11 +54,19 @@ internal sealed partial class ActionSection
 
     internal void SetModsPresentationChecking()
     {
+        // Keep the last measured height while the asynchronous scan replaces
+        // the summary. A shorter placeholder would clamp the scroll offset.
+        if (_modsLaunchSummaryLabel.IsVisibleInTree())
+            _modsLaunchSummaryLabel.CustomMinimumSize = new Vector2(0, _modsLaunchSummaryLabel.Size.Y);
         _modsLaunchSummaryLabel.Text = "Checking mod files...";
         _homeSaveNamespace = LauncherModsPresentationState.PendingSaveNamespaceLabel;
         UpdateDashboardDetails();
         foreach (var row in _modRows)
+        {
+            if (row.RuntimeResult.IsVisibleInTree())
+                row.RuntimeResult.CustomMinimumSize = new Vector2(0, row.RuntimeResult.Size.Y);
             row.RuntimeResult.Text = "Checking last launch result...";
+        }
     }
 
     internal void SetModsPresentation(LauncherModsPresentation presentation)
@@ -70,6 +78,7 @@ internal sealed partial class ActionSection
         var enabledModCount = presentation.EnabledCount == 1 ? "1 mod" : $"{presentation.EnabledCount} mods";
         var saveSummary = presentation.SaveNamespaceLabel is "Modded saves" or "Vanilla saves"
             ? "Uses " + presentation.SaveNamespaceLabel : presentation.SaveNamespaceLabel;
+        _modsLaunchSummaryLabel.CustomMinimumSize = Vector2.Zero;
         _modsLaunchSummaryLabel.Text = presentation.NeedsModSelection ? LauncherModSelectionState.NoModsSelectedMessage
             : moddedMode ? $"{saveSummary} \u00B7 {enabledModCount} enabled" : saveSummary;
         _homeSaveNamespace = PresentationText(presentation.SaveNamespaceLabel, moddedMode
@@ -99,8 +108,8 @@ internal sealed partial class ActionSection
     {
         _homeVanilla.SetPressedNoSignal(!moddedMode);
         _homeModded.SetPressedNoSignal(moddedMode);
-        ApplyToggle(_playVanillaButton, !moddedMode, _compact ? "Vanilla" : !moddedMode ? "Vanilla \u00B7 Selected" : "Vanilla");
-        ApplyToggle(_playModdedButton, moddedMode, _compact ? "Modded" : moddedMode ? "Modded \u00B7 Selected" : "Modded");
+        ApplyToggle(_playVanillaButton, !moddedMode, "Vanilla");
+        ApplyToggle(_playModdedButton, moddedMode, "Modded");
         _playVanillaButton.AccessibilityName = "Vanilla";
         _playVanillaButton.AccessibilityDescription = !moddedMode ? "Selected mode" : "";
         _playModdedButton.AccessibilityName = "Modded";
@@ -112,7 +121,8 @@ internal sealed partial class ActionSection
         PatchHelper.Log("[Launcher] Mods refresh phase: update truthful mod rows");
         var visibleMods = (mods ?? System.Array.Empty<LauncherModPresentationItem>()).ToArray();
         EnsureModToggleSlots(visibleMods.Length);
-        for (var i = 0; i < _modRows.Count; i++)
+        // Hiding a reused row makes Godot drop keyboard and gamepad focus.
+        for (var i = visibleMods.Length; i < _modRows.Count; i++)
         {
             var row = _modRows[i];
             row.Key = null;
@@ -133,12 +143,19 @@ internal sealed partial class ActionSection
             if (!mod.Installed)
                 source += " \u00B7 files missing";
             var result = RuntimeResultText(mod);
+            if (row.Key != mod.Key && row.EnabledToggle.HasFocus())
+                row.EnabledToggle.ReleaseFocus();
             row.Key = mod.Key;
             row.CanChange = mod.CanChange;
             row.Container.Visible = true;
             row.Title.Text = title;
             row.Source.Text = source;
+            row.RuntimeResult.CustomMinimumSize = Vector2.Zero;
             row.RuntimeResult.Text = result;
+            var failed = !mod.IsLastLaunchStale && mod.LastLaunchState is
+                LauncherModLastLaunchState.Failed or LauncherModLastLaunchState.AssemblyFailed or LauncherModLastLaunchState.LoadedWithErrors;
+            row.RuntimeResult.AddThemeColorOverride("font_color",
+                failed ? LauncherComponentTheme.OrangeHot : LauncherComponentTheme.TextSecondary);
             row.EnabledToggle.Visible = mod.CanChange;
             row.EnabledToggle.SetPressedNoSignal(mod.Enabled);
             row.EnabledToggle.Text = mod.Enabled ? "Enabled" : "Disabled";
@@ -169,13 +186,14 @@ internal sealed partial class ActionSection
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 Visible = false,
             };
-            panel.AddThemeStyleboxOverride(LauncherComponentTheme.Panel, LauncherStyleBoxes.MakeOutline(LauncherComponentTheme.CyanDim, LauncherViewLayoutMetrics.ScaleInt(6, _scale), 1));
+            var surface = LauncherStyleBoxes.MakeFilled(LauncherComponentTheme.ButtonNormal, Px(12));
+            panel.AddThemeStyleboxOverride(LauncherComponentTheme.Panel, surface);
             var margin = new MarginContainer
             {
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             };
-            var horizontalMargin = LauncherViewLayoutMetrics.ScaleInt(10, _scale);
-            var verticalMargin = LauncherViewLayoutMetrics.ScaleInt(7, _scale);
+            var horizontalMargin = Px(12);
+            var verticalMargin = Px(10);
             margin.AddThemeConstantOverride("margin_left", horizontalMargin);
             margin.AddThemeConstantOverride("margin_right", horizontalMargin);
             margin.AddThemeConstantOverride("margin_top", verticalMargin);
@@ -193,17 +211,21 @@ internal sealed partial class ActionSection
             };
             header.AddThemeConstantOverride("separation", LauncherViewLayoutMetrics.ScaleInt(8, _scale));
             content.AddChild(header);
-            var title = new StyledLabel("", _scale, fontSize: _compact ? 14 : 15, align: HorizontalAlignment.Left)
+            var identity = Column("ModIdentity", 2);
+            identity.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            header.AddChild(identity);
+            var title = new StyledLabel("", _scale, fontSize: 15, align: HorizontalAlignment.Left)
             {
                 Name = "ModName",
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 AutowrapMode = TextServer.AutowrapMode.WordSmart,
             };
             title.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherComponentTheme.TextPrimary);
-            header.AddChild(title);
+            identity.AddChild(title);
             var enabledToggle = new CheckButton
             {
                 Name = "ModEnabledToggle",
+                CustomMinimumSize = new Vector2(0, Px(48)),
                 MouseFilter = Control.MouseFilterEnum.Pass,
                 ToggleMode = true,
                 FocusMode = Control.FocusModeEnum.All,
@@ -218,14 +240,14 @@ internal sealed partial class ActionSection
             };
             lockedState.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherComponentTheme.CyanAccent);
             header.AddChild(lockedState);
-            var source = new StyledLabel("", _scale, fontSize: _compact ? 11 : 12, align: HorizontalAlignment.Left)
+            var source = new StyledLabel("", _scale, fontSize: 12, align: HorizontalAlignment.Left)
             {
                 Name = "ModSource",
                 AutowrapMode = TextServer.AutowrapMode.WordSmart,
             };
             source.AddThemeColorOverride(LauncherViewLayoutMetrics.ThemeFontColor, LauncherComponentTheme.TextMuted);
-            content.AddChild(source);
-            var runtimeResult = new StyledLabel("", _scale, fontSize: _compact ? 12 : 13, align: HorizontalAlignment.Left)
+            identity.AddChild(source);
+            var runtimeResult = new StyledLabel("", _scale, fontSize: 13, align: HorizontalAlignment.Left)
             {
                 Name = "ModRuntimeResult",
                 AutowrapMode = TextServer.AutowrapMode.WordSmart,
@@ -288,7 +310,9 @@ internal sealed partial class ActionSection
         var group = BuildActionGroup(scale);
         group.Name = "ModsControls";
         group.Visible = false;
-        Container modeParent = compact && !_compactStackedActionRows ? BuildCompactActionRow(group, scale, compactStackedActionRows: false) : group;
+        var modeParent = new HBoxContainer();
+        modeParent.AddThemeConstantOverride("separation", Px(6));
+        group.AddChild(modeParent);
         var playVanillaButton = AddActionButton(modeParent, "Vanilla", scale, () => SetModPlayMode(LauncherModPlayMode.Vanilla));
         LauncherButtonStyles.ApplySupportAction(playVanillaButton, scale);
         var playModdedButton = AddActionButton(modeParent, "Modded", scale, () => SetModPlayMode(LauncherModPlayMode.Modded));
@@ -324,19 +348,18 @@ internal sealed partial class ActionSection
             Theme = _modSwitchTheme,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
         };
-        modsList.AddThemeConstantOverride("separation", Math.Max(3, (int)(4 * scale)));
-        Container actionsParent = compact && !_compactStackedActionRows ? BuildCompactActionRow(group, scale, compactStackedActionRows: false) : group;
-        var workshopSyncButton = AddActionButton(actionsParent, "Update Workshop mods", scale, () => WorkshopSyncPressed?.Invoke());
+        modsList.AddThemeConstantOverride("separation", Px(8));
+        var workshopSyncButton = AddActionButton(group, "Update Workshop mods", scale, () => WorkshopSyncPressed?.Invoke());
         workshopSyncButton.AccessibilityName = "Update Workshop mods";
         LauncherButtonStyles.ApplyPrimaryAction(workshopSyncButton, scale);
         SetCompactActionButtonText(workshopSyncButton, workshopSyncButton.Text);
-        var workshopClearButton = AddActionButton(actionsParent, "Remove downloaded Workshop mods\u2026", scale, () => WorkshopClearPressed?.Invoke());
+        group.AddChild(modsList);
+        var workshopClearButton = AddActionButton(group, "Remove Workshop files…", scale, () => WorkshopClearPressed?.Invoke());
         LauncherButtonStyles.ApplySupportAction(workshopClearButton, scale);
+        workshopClearButton.AddThemeColorOverride("font_color", new Color("#ffb4a5"));
         workshopClearButton.AccessibilityName = "Remove downloaded Workshop mods\u2026";
         workshopClearButton.TooltipText = "Review before removing downloaded Workshop mods.";
         workshopClearButton.AccessibilityDescription = workshopClearButton.TooltipText;
-        SetCompactActionButtonText(workshopClearButton, workshopClearButton.Text);
-        group.AddChild(modsList);
         AddChild(group);
         return new ModsControls(group, playVanillaButton, playModdedButton, launchSummaryLabel, modsList, browse, workshopSyncButton, workshopClearButton);
     }

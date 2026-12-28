@@ -9,6 +9,8 @@ namespace STS2Mobile.Launcher.Sections;
 internal sealed partial class ActionSection
 {
     private Control _homePlaySpacer;
+    private BoxContainer _homeJourney;
+    private Control _titleRule;
     private Label _homeTitle;
     private VBoxContainer _homeWorkshop;
     private HBoxContainer _homeModes;
@@ -55,51 +57,61 @@ internal sealed partial class ActionSection
             rule.DrawLine(new Vector2(Px(50), y), new Vector2(Px(185), y), new Color(gold, 0.5f), _scale);
         };
         header.AddChild(rule);
+        _titleRule = rule;
 
-        var journey = Column("HomeJourney", 12);
+        var journey = _homeJourney = new BoxContainer
+        {
+            Name = "HomeJourney", Vertical = true, SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        };
+        journey.AddThemeConstantOverride("separation", Px(12));
         var top = DashboardColumns();
         top.AddChild(journey);
         _homePlaySpacer = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         top.AddChild(_homePlaySpacer);
-        _homeModes = new HBoxContainer { Name = "HomePlayMode" };
+        _homeModes = new HBoxContainer { Name = "HomePlayMode", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _homeModes.AddThemeConstantOverride("separation", Px(4));
         _homeVanilla = Mode("Vanilla", LauncherModPlayMode.Vanilla, 5);
         _homeModded = Mode("Modded", LauncherModPlayMode.Modded, 6);
         _homeVanilla.SetPressedNoSignal(true);
         journey.AddChild(_homeModes);
-        DrawLeadingIcon(_launchButton, 7, 19, LauncherComponentTheme.DarkInk);
         var primary = LauncherStyleBoxes.MakeFilled(new Color("#ffca76"), Px(13));
         primary.SetBorderWidthAll(Px(1));
         primary.BorderColor = new Color("#ffdea2");
         _launchButton.AddThemeStyleboxOverride("normal", primary);
+        CenterIconAndText(_launchButton, 7, 19, LauncherComponentTheme.DarkInk);
         MoveTo(journey, _launchButton);
         MoveTo(journey, _retryButton);
         _homeHelpButton = AddSecondaryHiddenButton(journey, "Open Help", _scale, () => HomeHelpPressed?.Invoke());
         LauncherButtonStyles.ApplySupportAction(_homeHelpButton, _scale);
 
-        _homeDestination.AddChild(new Control { CustomMinimumSize = new Vector2(0, Px(4)) });
         var overview = Column("HomeShortcuts", 12);
         var columns = DashboardColumns();
         columns.AddChild(overview);
-        overview.AddChild(Heading("Game overview"));
+        overview.AddChild(StatusSlot(LauncherDestination.Home, Heading("Game overview")));
         _homeSaveDetail = Card(overview, LauncherDestination.Saves, "Steam Cloud", "HomeSaveDetail", "#67ddc8");
-        _homeSaveProgress = new SaveSyncProgressView(_scale, _compact);
-        overview.AddChild(_homeSaveProgress);
+        _homeSaveProgress = new SaveSyncProgressView(_scale, _compact, inline: true);
+        _homeSaveDetail.Button.AddChild(_homeSaveProgress);
+        _homeSaveProgress.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomWide);
+        _homeSaveProgress.OffsetLeft = Px(15);
+        _homeSaveProgress.OffsetRight = -Px(15);
+        _homeSaveProgress.OffsetTop = -Px(10);
+        _homeSaveProgress.OffsetBottom = -Px(5);
         _homeSaveSync = QuickAction(overview, "HomeSaveSync", "Sync now", () => SaveSyncNowPressed?.Invoke());
         _homeVersionDetail = Card(overview, LauncherDestination.Versions, "Game version", "HomeVersionDetail", "#82bbff");
         _homeCheck = QuickAction(overview, "HomeCheckVersion", "Check for updates", InvokeVersionPrimaryAction);
         _homeModDetail = Card(overview, LauncherDestination.Mods, "Workshop mods", "HomeModDetail", "#bea0ff");
         _homeWorkshop = BuildWorkshopOverview();
         columns.AddChild(_homeWorkshop);
-        SetDashboardWidth(!_compact);
     }
 
-    internal void SetDashboardWidth(bool wide)
+    internal void SetDashboardLayout(bool wide, bool shortLandscape)
     {
+        _homeJourney.Vertical = !shortLandscape;
+        _titleRule.Visible = !shortLandscape;
         _homePlaySpacer.Visible = wide;
         _homeWorkshop.Visible = wide;
         _homeModDetail.Button.Visible = !wide;
-        _homeTitle.AddThemeFontSizeOverride("font_size", Px(wide ? 46 : 32));
+        _homeTitle.AddThemeFontSizeOverride("font_size", Px(wide ? 46 : shortLandscape ? 26 : 32));
         UpdateDashboardActions();
     }
 
@@ -133,17 +145,28 @@ internal sealed partial class ActionSection
         VerticalAlignment = VerticalAlignment.Center,
     };
 
-    private void DrawLeadingIcon(Button button, int icon, int size, Color tint)
+    private void CenterIconAndText(Button button, int icon, int size, Color tint)
     {
         var texture = LauncherIcons.Create(icon, Px(size) / 24f);
+        var slot = texture.GetWidth() + Px(8);
+        // Centre the native label in the remaining space. Keep the same inset
+        // for every state so pressing or disabling the button cannot shift it.
+        foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled" })
+        {
+            if (button.HasThemeStyleboxOverride(state))
+            {
+                var style = button.GetThemeStylebox(state);
+                style.ContentMarginLeft = slot + Px(4);
+                style.ContentMarginRight = Px(4);
+            }
+        }
         button.Draw += () =>
         {
             var font = button.GetThemeFont("font");
             var width = font.GetStringSize(button.Text, fontSize: button.GetThemeFontSize("font_size")).X;
-            var x = (button.Size.X - width) / 2 - texture.GetWidth() - Px(8);
-            if (x < Px(5) || button.Disabled)
-                return;
-            var color = button.ButtonPressed && button.ToggleMode ? LauncherComponentTheme.OrangeAccent : tint;
+            var x = Math.Max(Px(4), (button.Size.X - width - slot) / 2);
+            var color = button.Disabled ? LauncherComponentTheme.TextMuted
+                : button.ButtonPressed && button.ToggleMode ? LauncherComponentTheme.OrangeAccent : tint;
             button.DrawTexture(texture, new Vector2(x, (button.Size.Y - texture.GetHeight()) / 2).Round(), color);
         };
     }
@@ -156,13 +179,13 @@ internal sealed partial class ActionSection
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             ToggleMode = true,
         };
-        DrawLeadingIcon(button, icon, 19, LauncherComponentTheme.TextSecondary);
         var selected = LauncherStyleBoxes.MakeFilled(new Color("#2c3a4c"), Px(11));
         selected.SetBorderWidthAll(Px(1));
         selected.BorderColor = new Color("#ffffff35");
         button.AddThemeStyleboxOverride("normal", LauncherStyleBoxes.MakeFilled(new Color("#0b1119ef"), Px(11)));
         button.AddThemeStyleboxOverride("pressed", selected);
         button.AddThemeStyleboxOverride("hover_pressed", selected);
+        CenterIconAndText(button, icon, 19, LauncherComponentTheme.TextSecondary);
         button.AddThemeColorOverride("font_pressed_color", LauncherComponentTheme.TextPrimary);
         button.AddThemeColorOverride("font_color", LauncherComponentTheme.TextSecondary);
         button.Pressed += () =>
@@ -201,6 +224,8 @@ internal sealed partial class ActionSection
         row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         row.OffsetLeft = Px(15);
         row.OffsetRight = -Px(15);
+        row.OffsetTop = Px(14);
+        row.OffsetBottom = -Px(14);
         row.AddThemeConstantOverride("separation", Px(14));
         var iconBox = new PanelContainer
         {
@@ -217,8 +242,8 @@ internal sealed partial class ActionSection
             MouseFilter = MouseFilterEnum.Ignore,
         });
         row.AddChild(iconBox);
-        var copy = Column("Copy", 3);
-        copy.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        var copy = Column("Copy", 2);
+        copy.SizeFlagsVertical = SizeFlags.Fill;
         copy.MouseFilter = MouseFilterEnum.Ignore;
         var heading = new StyledLabel(title, _scale, fontSize: _compact ? 16 : 17, align: HorizontalAlignment.Left);
         heading.MouseFilter = MouseFilterEnum.Ignore;
@@ -226,12 +251,13 @@ internal sealed partial class ActionSection
         var detail = new StyledLabel("Checking…", _scale, fontSize: 13, align: HorizontalAlignment.Left)
         {
             Name = detailName,
-            CustomMinimumSize = new Vector2(0, Px(19)),
-            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            CustomMinimumSize = new Vector2(0, Px(28)),
+            VerticalAlignment = VerticalAlignment.Center,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
             MaxLinesVisible = 2,
             MouseFilter = MouseFilterEnum.Ignore,
         };
+        detail.AddThemeConstantOverride("line_spacing", 0);
         detail.AddThemeColorOverride("font_color", LauncherComponentTheme.TextSecondary);
         copy.AddChild(detail);
         row.AddChild(copy);
@@ -247,7 +273,7 @@ internal sealed partial class ActionSection
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
         LauncherButtonStyles.ApplySupportAction(button, _scale);
-        DrawLeadingIcon(button, 8, 16, LauncherComponentTheme.TextSecondary);
+        CenterIconAndText(button, 8, 16, LauncherComponentTheme.TextSecondary);
         button.Pressed += action;
         parent.AddChild(button);
         return button;
@@ -256,7 +282,7 @@ internal sealed partial class ActionSection
     private VBoxContainer BuildWorkshopOverview()
     {
         var group = Column("HomeWorkshop", 12);
-        var header = new HBoxContainer();
+        var header = new HBoxContainer { CustomMinimumSize = new Vector2(0, Px(46)) };
         group.AddChild(header);
         header.AddChild(Heading("Workshop mods"));
         _homeModLink = new StyledButton("Manage ›", _scale, fontSize: 14, height: 32)
@@ -297,6 +323,7 @@ internal sealed partial class ActionSection
             var toggle = new CheckButton
             {
                 Name = $"HomeMod{slot}",
+                MouseFilter = MouseFilterEnum.Pass,
                 ClipText = true,
                 TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
                 CustomMinimumSize = new Vector2(0, Px(57)),
@@ -304,6 +331,7 @@ internal sealed partial class ActionSection
                 Icon = LauncherIcons.Create(6, _scale * 0.85f),
             };
             toggle.AddThemeFontSizeOverride("font_size", Px(15));
+            toggle.AddThemeConstantOverride("h_separation", Px(9));
             var surface = LauncherStyleBoxes.MakeFilled(LauncherComponentTheme.ButtonNormal, Px(10));
             surface.ContentMarginLeft = surface.ContentMarginRight = Px(15);
             toggle.AddThemeStyleboxOverride("normal", surface);

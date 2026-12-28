@@ -12,6 +12,8 @@ internal sealed class StyledButton : Button
     )
     {
         Text = text;
+        // Allow the enclosing page to cancel a press when a touch becomes a drag.
+        MouseFilter = MouseFilterEnum.Pass;
         MouseDefaultCursorShape = CursorShape.PointingHand;
         FocusMode = FocusModeEnum.All;
         AccessibilityName = text;

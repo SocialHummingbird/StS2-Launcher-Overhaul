@@ -7,12 +7,19 @@ internal sealed partial class SaveSyncProgressView : VBoxContainer
 {
     private readonly StyledProgressBar _bar;
 
-    internal SaveSyncProgressView(float scale, bool compact = false)
+    internal SaveSyncProgressView(float scale, bool compact = false, bool inline = false)
     {
         Name = "SteamSync";
         Visible = false;
-        _bar = new StyledProgressBar(scale, compact) { Name = "SaveSyncProgress", ShowPercentage = false };
+        MouseFilter = MouseFilterEnum.Ignore;
+        _bar = new StyledProgressBar(scale, compact, showPercentage: false) { Name = "SaveSyncProgress" };
+        _bar.MouseFilter = MouseFilterEnum.Ignore;
         AddChild(_bar);
+        if (inline)
+        {
+            _bar.CustomMinimumSize = new Vector2(0, LauncherComponentTheme.ScaleInt(scale, 5));
+            return;
+        }
         var hint = new StyledLabel("Keep the launcher open until sync finishes.", scale,
             fontSize: 13, align: HorizontalAlignment.Left)
         {

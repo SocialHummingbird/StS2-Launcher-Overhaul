@@ -11,27 +11,27 @@ internal readonly struct LauncherLayoutProfile
     private const float WideScaleFloor = 0.82f;
     private const float CompactStackedActionRowsWidth = 560f;
 
-    private LauncherLayoutProfile(
-        Vector2 viewportSize,
-        float scale,
-        float panelWidthRatio,
-        float panelHeightRatio,
-        int contentMaxWidth,
-        LauncherLayoutMode mode,
-        bool touchOptimized,
-        bool compact,
-        bool compactStackedActionRows
-    )
+    private LauncherLayoutProfile(Vector2 viewportSize, float scale, bool touchOptimized, bool compact)
     {
         ViewportSize = viewportSize;
         Scale = scale;
-        PanelWidthRatio = panelWidthRatio;
-        PanelHeightRatio = panelHeightRatio;
-        ContentMaxWidth = contentMaxWidth;
-        Mode = mode;
         TouchOptimized = touchOptimized;
         Compact = compact;
-        CompactStackedActionRows = compactStackedActionRows;
+        PanelWidthRatio = compact ? 1f : 0.78f;
+        PanelHeightRatio = compact ? 1f : 0.88f;
+        var panelWidth = compact ? viewportSize.X : Math.Min(viewportSize.X * PanelWidthRatio, 1400f * scale);
+        ContentMaxWidth = Math.Max(1, (int)(panelWidth - (compact ? 56f : 72f) * scale));
+
+        // Physical pixels alone say little about the room available to a folded
+        // or high-density display. Fit navigation and dashboard columns separately.
+        var width = panelWidth / scale;
+        var height = viewportSize.Y * PanelHeightRatio / scale;
+        var wide = width >= 780 && height >= 500;
+        ShortLandscape = width >= 500 && height < 500;
+        HeaderNavigation = wide || ShortLandscape;
+        Mode = wide ? LauncherLayoutMode.Wide
+            : viewportSize.Y >= viewportSize.X ? LauncherLayoutMode.PhonePortrait
+            : LauncherLayoutMode.PhoneLandscape;
     }
 
     internal Vector2 ViewportSize { get; }
@@ -42,83 +42,32 @@ internal readonly struct LauncherLayoutProfile
     internal LauncherLayoutMode Mode { get; }
     internal bool TouchOptimized { get; }
     internal bool Compact { get; }
-    internal bool CompactStackedActionRows { get; }
+    internal bool ShortLandscape { get; }
+    internal bool HeaderNavigation { get; }
+    internal bool CompactStackedActionRows => !ShortLandscape && ContentMaxWidth < MathF.Round(CompactStackedActionRowsWidth * Scale);
 
     internal static LauncherLayoutProfile ForViewport(Vector2 viewportSize)
         => ForViewport(viewportSize, OperatingSystem.IsAndroid());
 
-    internal static LauncherLayoutProfile ForViewport(
-        Vector2 viewportSize,
-        bool touchOptimized
-    )
+    internal static LauncherLayoutProfile ForViewport(Vector2 viewportSize, bool touchOptimized)
+        => ForViewport(viewportSize, touchOptimized,
+            OperatingSystem.IsAndroid() && touchOptimized ? DisplayServer.ScreenGetDpi() : 0);
+
+    internal static LauncherLayoutProfile ForViewport(Vector2 viewportSize, bool touchOptimized, int dpi)
     {
-        var safeViewport = viewportSize == Vector2.Zero ? new Vector2(1920, 1080) : viewportSize;
-        var shortEdge = Math.Max(1f, Math.Min(safeViewport.X, safeViewport.Y));
-        var longEdge = Math.Max(safeViewport.X, safeViewport.Y);
-        var aspect = longEdge / shortEdge;
-        var mode = ResolveMode(safeViewport, shortEdge, aspect, touchOptimized);
-        var compact = mode != LauncherLayoutMode.Wide;
-        var scaleCeiling = compact ? 1.34f : 1.22f;
+        var size = viewportSize == Vector2.Zero ? new Vector2(1920, 1080) : viewportSize;
+        var shortEdge = Math.Max(1f, Math.Min(size.X, size.Y));
+        var compact = touchOptimized || size.X < 900f;
         var scaleFloor = compact
             ? (touchOptimized ? AndroidCompactTouchScaleFloor : CompactScaleFloor)
-            : touchOptimized
-                ? CompactScaleFloor
-                : WideScaleFloor;
-        var viewportScale = Math.Clamp(shortEdge / ReferenceShortEdge, scaleFloor, scaleCeiling);
-        var scale = OperatingSystem.IsAndroid() && touchOptimized
-            ? ResolveAndroidScale(viewportScale)
-            : viewportScale;
-        var panelWidth = compact ? 1.0f : touchOptimized ? 0.96f : 0.78f;
-        var panelHeight = compact ? 1.0f : touchOptimized ? 0.96f : 0.88f;
-        var availablePanelWidth = compact
-            ? safeViewport.X * panelWidth
-            : Math.Min(safeViewport.X * panelWidth, 1400f * scale);
-        // Base wrapping decisions on usable space, including scaled padding and scrollbar.
-        var contentMaxWidth = Math.Max(1, (int)(availablePanelWidth - (compact ? 56f : 72f) * scale));
-        var compactStackedActionRows = contentMaxWidth < MathF.Round(CompactStackedActionRowsWidth * scale);
-
-        return new LauncherLayoutProfile(
-            safeViewport,
-            scale,
-            panelWidth,
-            panelHeight,
-            contentMaxWidth,
-            mode,
-            touchOptimized,
-            compact,
-            compactStackedActionRows
-        );
+            : WideScaleFloor;
+        var viewportScale = Math.Clamp(shortEdge / ReferenceShortEdge, scaleFloor, compact ? 1.34f : 1.22f);
+        var scale = touchOptimized ? Math.Clamp(dpi / 160f, viewportScale, 3f) : viewportScale;
+        return new LauncherLayoutProfile(size, scale, touchOptimized, compact);
     }
 
-    private static float ResolveAndroidScale(float viewportScale)
-    {
-        var dpi = DisplayServer.ScreenGetDpi();
-        if (dpi <= 0)
-            return viewportScale;
-
-        return Math.Clamp(Math.Max(viewportScale, dpi / 160f), viewportScale, 3f);
-    }
-
-    private static LauncherLayoutMode ResolveMode(
-        Vector2 viewport,
-        float shortEdge,
-        float aspect,
-        bool touchOptimized
-    )
-    {
-        if (!touchOptimized)
-            return viewport.X < 900f
-                ? LauncherLayoutMode.PhonePortrait
-                : LauncherLayoutMode.Wide;
-
-        var foldableOrTablet = shortEdge >= 1280f && aspect <= 1.7f;
-        if (foldableOrTablet)
-            return LauncherLayoutMode.Wide;
-
-        return viewport.Y >= viewport.X
-            ? LauncherLayoutMode.PhonePortrait
-            : LauncherLayoutMode.PhoneLandscape;
-    }
+    // Existing controls retain their font and target sizes while folding or rotating.
+    internal LauncherLayoutProfile WithSize(Vector2 size) => new(size, Scale, TouchOptimized, Compact);
 
     public override string ToString()
         => $"Viewport={ViewportSize} Scale={Scale:0.00} Mode={Mode} Touch={TouchOptimized} CompactStackedActionRows={CompactStackedActionRows}";

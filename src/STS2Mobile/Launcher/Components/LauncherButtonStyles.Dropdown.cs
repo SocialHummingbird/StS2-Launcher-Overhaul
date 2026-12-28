@@ -24,6 +24,13 @@ internal static partial class LauncherButtonStyles
     )
     {
         ApplySupportAction(button, scale);
+        foreach (var state in new[] { "normal", "hover", "pressed", "disabled" })
+        {
+            var style = button.GetThemeStylebox(state);
+            style.ContentMarginLeft = style.ContentMarginRight = LauncherComponentTheme.ScaleInt(scale, 12);
+        }
+        button.AddThemeIconOverride("arrow", LauncherIcons.Dropdown(scale));
+        button.AddThemeConstantOverride("arrow_margin", LauncherComponentTheme.ScaleInt(scale, 10));
         button.FitToLongestItem = false;
         button.ClipText = true;
         button.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;

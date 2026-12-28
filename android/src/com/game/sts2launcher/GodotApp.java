@@ -1718,7 +1718,7 @@ public class GodotApp extends GodotActivity {
 			steamLoginCredentialOverlay.setVisibility(View.VISIBLE);
 			updateSteamLoginCredentialKeyboardInsets();
 			setSteamLoginCredentialPanelEnabled(true);
-			setSteamLoginCredentialStatus(steamLoginCredentialShownStatusText());
+			setSteamLoginCredentialStatus(getString(R.string.steam_login_suggestions));
 			steamLoginCredentialUsernameField.requestFocus();
 			scheduleSteamLoginCredentialFocusScroll(steamLoginCredentialUsernameField);
 			InputMethodManager inputMethodManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -1818,7 +1818,16 @@ public class GodotApp extends GodotActivity {
 		overlay.setBackgroundColor(Color.argb(172, 5, 8, 14));
 		overlay.getViewTreeObserver().addOnGlobalLayoutListener(this::updateSteamLoginCredentialKeyboardInsets);
 
-		LinearLayout card = new LinearLayout(this);
+		// Measure against the live window, including split-screen resizes that
+		// keep the same orientation. The form and its focused field stay alive.
+		int maxCardWidth = dp(wideCredentialLayout ? 720 : 540);
+		LinearLayout card = new LinearLayout(this) {
+			@Override
+			protected void onMeasure(int widthSpec, int heightSpec) {
+				int width = Math.min(maxCardWidth, MeasureSpec.getSize(widthSpec));
+				super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightSpec);
+			}
+		};
 		card.setOrientation(LinearLayout.VERTICAL);
 		card.setPadding(
 			dp(horizontalPadding),
@@ -1846,22 +1855,25 @@ public class GodotApp extends GodotActivity {
 			? getString(R.string.steam_login_info_short)
 			: getString(R.string.steam_login_info));
 		subtitle.setTextColor(Color.rgb(188, 201, 213));
-		subtitle.setTextSize(shortHeightCredentialLayout ? 11 : 12);
+		subtitle.setTextSize(shortHeightCredentialLayout ? 12 : 14);
 		subtitle.setPadding(0, dp(shortHeightCredentialLayout ? 2 : 4), 0, dp(shortHeightCredentialLayout ? 4 : 8));
 		card.addView(subtitle);
 
 		TextView trust = new TextView(this);
 		trust.setText(shortHeightCredentialLayout ? getString(R.string.steam_login_storage_short) : getString(R.string.steam_login_storage));
 		trust.setTextColor(Color.rgb(35, 225, 240));
-		trust.setTextSize(12);
+		trust.setTextSize(shortHeightCredentialLayout ? 12 : 13);
 		trust.setTypeface(Typeface.DEFAULT_BOLD);
 		trust.setPadding(0, 0, 0, dp(shortHeightCredentialLayout ? 3 : 6));
 		card.addView(trust);
 
 		steamLoginCredentialStatusText = new TextView(this);
-		steamLoginCredentialStatusText.setText(steamLoginCredentialDefaultStatusText());
+		steamLoginCredentialStatusText.setText(getString(R.string.steam_login_request));
 		steamLoginCredentialStatusText.setTextColor(Color.rgb(155, 178, 188));
-		steamLoginCredentialStatusText.setTextSize(shortHeightCredentialLayout ? 11 : 12);
+		steamLoginCredentialStatusText.setTextSize(shortHeightCredentialLayout ? 12 : 13);
+		// Changing prompts must not move the field the user just focused.
+		steamLoginCredentialStatusText.setMinLines(wideCredentialLayout ? 1 : 2);
+		steamLoginCredentialStatusText.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
 		steamLoginCredentialStatusText.setPadding(0, 0, 0, dp(shortHeightCredentialLayout ? 4 : 6));
 		card.addView(steamLoginCredentialStatusText);
 
@@ -1901,7 +1913,7 @@ public class GodotApp extends GodotActivity {
 
 		steamLoginCredentialPasswordField = new SteamLoginCredentialEditText(this, STEAM_CREDENTIAL_WEB_DOMAIN_STORE);
 		steamLoginCredentialPasswordField.setContentDescription(getString(R.string.steam_login_password));
-		steamLoginCredentialPasswordField.setHint(R.string.steam_login_password);
+		steamLoginCredentialPasswordField.setHint(R.string.steam_login_password_hint);
 		steamLoginCredentialPasswordField.setSingleLine(true);
 		steamLoginCredentialPasswordField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
 		steamLoginCredentialPasswordField.setImeOptions(EditorInfo.IME_ACTION_DONE);
@@ -1962,10 +1974,11 @@ public class GodotApp extends GodotActivity {
 		steamLoginCredentialScrollView = scroll;
 
 		FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(
-			steamLoginCredentialPanelWidth(wideCredentialLayout),
+			FrameLayout.LayoutParams.MATCH_PARENT,
 			FrameLayout.LayoutParams.WRAP_CONTENT,
 			Gravity.TOP | Gravity.CENTER_HORIZONTAL
 		);
+		cardParams.leftMargin = cardParams.rightMargin = dp(wideCredentialLayout ? 24 : 16);
 		cardParams.topMargin = dp(shortHeightCredentialLayout ? 4 : (wideCredentialLayout ? 8 : 10));
 		cardParams.bottomMargin = dp(shortHeightCredentialLayout ? 12 : 18);
 		scroll.addView(card, cardParams);
@@ -2007,7 +2020,6 @@ public class GodotApp extends GodotActivity {
 		boolean passwordFocused = steamLoginCredentialPasswordField != null && steamLoginCredentialPasswordField.hasFocus();
 		boolean passwordVisible = steamLoginCredentialPasswordVisible;
 		String status = steamLoginCredentialStatusText == null ? "" : steamLoginCredentialStatusText.getText().toString();
-		status = translateSteamLoginCredentialStatusForLayout(status, shortHeightCredentialLayout);
 		String username = steamLoginCredentialUsernameField == null ? "" : steamLoginCredentialUsernameField.getText().toString();
 		String password = steamLoginCredentialPasswordField == null ? "" : steamLoginCredentialPasswordField.getText().toString();
 
@@ -2063,46 +2075,6 @@ public class GodotApp extends GodotActivity {
 		return width > height && height < dp(430);
 	}
 
-	private String steamLoginCredentialDefaultStatusText() {
-		return steamLoginCredentialDefaultStatusText(useSteamLoginCredentialWideLayout() && useSteamLoginCredentialShortHeightLayout());
-	}
-
-	private String steamLoginCredentialDefaultStatusText(boolean shortHeightLayout) {
-		return shortHeightLayout
-			? getString(R.string.steam_login_request_short)
-			: getString(R.string.steam_login_request);
-	}
-
-	private String steamLoginCredentialShownStatusText() {
-		return steamLoginCredentialShownStatusText(useSteamLoginCredentialWideLayout() && useSteamLoginCredentialShortHeightLayout());
-	}
-
-	private String steamLoginCredentialShownStatusText(boolean shortHeightLayout) {
-		return shortHeightLayout
-			? getString(R.string.steam_login_suggestions_short)
-			: getString(R.string.steam_login_suggestions);
-	}
-
-	private String translateSteamLoginCredentialStatusForLayout(String status, boolean shortHeightLayout) {
-		if (steamLoginCredentialDefaultStatusText(true).equals(status)
-				|| steamLoginCredentialDefaultStatusText(false).equals(status)) {
-			return steamLoginCredentialDefaultStatusText(shortHeightLayout);
-		}
-		if (steamLoginCredentialShownStatusText(true).equals(status)
-				|| steamLoginCredentialShownStatusText(false).equals(status)) {
-			return steamLoginCredentialShownStatusText(shortHeightLayout);
-		}
-		return status;
-	}
-
-	private int steamLoginCredentialPanelWidth(boolean wideLayout) {
-		int screenWidth = getResources().getDisplayMetrics().widthPixels;
-		int sideMargins = dp(wideLayout ? 48 : 40);
-		int maxWidth = dp(wideLayout ? 720 : 540);
-		int availableWidth = Math.max(dp(280), screenWidth - sideMargins);
-		return Math.min(availableWidth, maxWidth);
-	}
-
 	private LinearLayout createSteamLoginCredentialInputRow(boolean wideLayout) {
 		LinearLayout row = new LinearLayout(this);
 		row.setOrientation(wideLayout ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -2138,7 +2110,7 @@ public class GodotApp extends GodotActivity {
 		GradientDrawable background = new GradientDrawable(
 			GradientDrawable.Orientation.LEFT_RIGHT,
 			primary
-				? new int[] { Color.rgb(255, 126, 16), Color.rgb(255, 184, 42) }
+				? new int[] { Color.rgb(255, 194, 107), Color.rgb(255, 212, 141) }
 				: new int[] { Color.rgb(16, 30, 42), Color.rgb(9, 16, 24) }
 		);
 		background.setCornerRadius(dp(14));
@@ -2338,7 +2310,7 @@ public class GodotApp extends GodotActivity {
 			inputMethodManager.showSoftInput(steamLoginCredentialPasswordField, InputMethodManager.SHOW_IMPLICIT);
 		}
 		requestSteamLoginCredentialAutofillField(steamLoginCredentialPasswordField);
-		setSteamLoginCredentialStatus(getString(R.string.steam_login_password_prompt));
+		setSteamLoginCredentialStatus(getString(R.string.steam_login_password_required));
 	}
 
 	private void setSteamLoginCredentialStatus(String text) {
@@ -2434,7 +2406,7 @@ public class GodotApp extends GodotActivity {
 	private void clearSteamLoginCredentialPanelSensitiveFields() {
 		clearSteamLoginCredentialVisibleFieldText();
 		setSteamLoginCredentialPasswordVisibilityState(false);
-		setSteamLoginCredentialStatus(steamLoginCredentialDefaultStatusText());
+		setSteamLoginCredentialStatus(getString(R.string.steam_login_request));
 	}
 
 	private void clearSteamLoginCredentialVisibleFieldText() {

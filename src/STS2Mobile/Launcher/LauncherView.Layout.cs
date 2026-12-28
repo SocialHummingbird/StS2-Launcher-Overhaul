@@ -16,7 +16,7 @@ internal sealed partial class LauncherView
         background.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         background.GuiInput += input => dismissKeyboard(input);
         parent.AddChild(background);
-        var panel = new StyledPanel(profile.Scale, widthRatio: profile.PanelWidthRatio, compact: profile.Compact);
+        var panel = new StyledPanel(profile.Scale, widthRatio: profile.PanelWidthRatio, compact: profile.Compact, launcher: true);
         panel.UpdateSizeFromViewport(parent.GetViewport()?.GetVisibleRect().Size ?? new Vector2(1920, 1080), profile.PanelHeightRatio);
         panel.OnPanelGuiInput(dismissKeyboard);
         parent.AddChild(panel);
@@ -35,7 +35,7 @@ internal sealed partial class LauncherView
         return (panel, content, androidCompositionRefresh);
     }
 
-    private static (RichTextLabel Log, VBoxContainer Drawer, Button Toggle) BuildLogColumn(LauncherLayoutProfile profile, VBoxContainer root, Action<InputEvent> dismissKeyboard)
+    private (RichTextLabel Log, VBoxContainer Drawer, Button Toggle) BuildLogColumn(LauncherLayoutProfile profile, VBoxContainer root, Action<InputEvent> dismissKeyboard)
     {
         var scale = profile.Scale;
         var drawer = new VBoxContainer
@@ -51,8 +51,13 @@ internal sealed partial class LauncherView
         SetDiagnosticsToggleText(toggle, profile, visible: false);
         toggle.Pressed += () =>
         {
-            drawer.Visible = !drawer.Visible;
-            SetDiagnosticsToggleText(toggle, profile, drawer.Visible);
+            if (drawer.Visible)
+            {
+                drawer.Visible = false;
+                SetDiagnosticsToggleText(toggle, profile, visible: false);
+            }
+            else
+                ShowDiagnosticsConsole();
         };
         root.AddChild(toggle);
         var title = new StyledLabel("Technical details", scale, fontSize: profile.Compact ? LauncherSectionMetrics.PromptFontSize : LauncherViewLayoutMetrics.LogTitleFontSize, align: HorizontalAlignment.Left);
@@ -78,14 +83,6 @@ internal sealed partial class LauncherView
         var minHeight = LauncherViewLayoutMetrics.ScaleInt(CompactDiagnosticsLogMinHeight, profile.Scale);
         var maxHeight = LauncherViewLayoutMetrics.ScaleInt(CompactDiagnosticsLogMaxHeight, profile.Scale);
         return Math.Clamp(viewportHeight, minHeight, maxHeight);
-    }
-
-    private void UpdateDiagnosticsLogViewport(Vector2 viewportSize)
-    {
-        if (!GodotObject.IsInstanceValid(Log))
-            return;
-        var profile = viewportSize.X > 0f && viewportSize.Y > 0f ? LauncherLayoutProfile.ForViewport(viewportSize, _profile.TouchOptimized) : _profile;
-        Log.CustomMinimumSize = new Vector2(0, DiagnosticsLogHeight(profile));
     }
 
     private const string CompactDiagnosticsToggleBodyName = "CompactDiagnosticsToggleBody";
@@ -123,7 +120,7 @@ internal sealed partial class LauncherView
         var buttons = new Button[labels.Length];
         for (var i = 0; i < labels.Length; i++)
         {
-            var button = new StyledButton(labels[i], profile.Scale, fontSize: profile.Compact ? 12 : 14, height: profile.Compact ? 66 : 52)
+            var button = new StyledButton(labels[i], profile.Scale)
             {
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 FocusMode = Control.FocusModeEnum.All,
@@ -131,7 +128,6 @@ internal sealed partial class LauncherView
                 TooltipText = labels[i],
             };
             ConfigureNavigationButton(button, i, !profile.Compact, profile.Scale);
-            LauncherButtonStyles.ApplySupportAction(button, profile.Scale);
             navigation.AddChild(button);
             buttons[i] = button;
         }
@@ -139,19 +135,19 @@ internal sealed partial class LauncherView
         return new DestinationNavigation(frame, buttons);
     }
 
-    private static void ConfigureNavigationButton(Button button, int index, bool wide, float scale)
+    private static void ConfigureNavigationButton(Button button, int index, bool wide, float scale, bool shortHeader = false)
     {
-        button.Icon = LauncherIcons.Create(index, scale * (wide ? 0.75f : 0.83f));
-        button.IconAlignment = wide ? HorizontalAlignment.Left : HorizontalAlignment.Center;
-        button.VerticalIconAlignment = wide ? VerticalAlignment.Center : VerticalAlignment.Top;
-        button.AddThemeFontSizeOverride("font_size", LauncherViewLayoutMetrics.ScaleInt(wide ? 14 : 12, scale));
-        var minWidth = wide && index == (int)LauncherDestination.Versions ? 92 * scale : 0;
-        button.CustomMinimumSize = new Vector2(minWidth, LauncherViewLayoutMetrics.ScaleInt(wide ? 52 : 66, scale));
+        button.Icon = shortHeader ? null : LauncherIcons.Create(index, scale * 0.83f);
+        button.IconAlignment = HorizontalAlignment.Center;
+        button.VerticalIconAlignment = VerticalAlignment.Top;
+        button.AddThemeFontSizeOverride("font_size", LauncherViewLayoutMetrics.ScaleInt(wide && !shortHeader ? 13 : 12, scale));
+        button.AddThemeConstantOverride("v_separation", LauncherViewLayoutMetrics.ScaleInt(2, scale));
+        button.CustomMinimumSize = new Vector2(0, LauncherViewLayoutMetrics.ScaleInt(shortHeader ? 48 : 54, scale));
     }
 
     internal void UpdateSystemInsets()
     {
-        if (_wideDashboard || !OperatingSystem.IsAndroid())
+        if (!OperatingSystem.IsAndroid())
             return;
         var safeArea = DisplayServer.GetDisplaySafeArea();
         if (safeArea.Size.X <= 0 || safeArea.Size.Y <= 0)
@@ -161,15 +157,19 @@ internal sealed partial class LauncherView
         var obscuredTop = Math.Max(0, (int)MathF.Ceiling(safeArea.Position.Y));
         var obscuredRight = Math.Max(0, (int)MathF.Ceiling(viewportSize.X - safeArea.Position.X - safeArea.Size.X));
         var obscuredBottom = Math.Max(0, (int)MathF.Ceiling(viewportSize.Y - safeArea.Position.Y - safeArea.Size.Y));
-        var insets = new Vector4(obscuredLeft, obscuredTop, obscuredRight, obscuredBottom);
+        ApplySystemInsets(new Vector4(obscuredLeft, obscuredTop, obscuredRight, obscuredBottom));
+    }
+
+    internal void ApplySystemInsets(Vector4 insets)
+    {
         if (insets == _systemSafeAreaInsets)
             return;
         _systemSafeAreaInsets = insets;
-        _panel.UpdateSafeAreaContentInsets(obscuredLeft, obscuredTop, obscuredRight);
-        var bottomInset = obscuredBottom + LauncherViewLayoutMetrics.ScaleInt(4, _profile.Scale);
-        _destinationSafeAreaSpacer.CustomMinimumSize = new Vector2(0, bottomInset);
+        _panel.UpdateSafeAreaContentInsets(insets);
+        SystemInsetsChanged?.Invoke();
+        Reflow(_parent.GetViewport()?.GetVisibleRect().Size ?? _profile.ViewportSize);
         RequestAndroidCompositionRefresh();
-        GD.Print($"Launcher safe area: viewport={viewportSize} safe={safeArea} " + $"insets=({obscuredLeft},{obscuredTop},{obscuredRight},{obscuredBottom})");
+        GD.Print($"Launcher safe area insets: {insets}");
     }
 
     private static LauncherViewPrimaryBody BuildPrimaryColumnBody(LauncherLayoutProfile profile, VBoxContainer root)
@@ -179,12 +179,29 @@ internal sealed partial class LauncherView
         {
             Name = "LauncherPrimaryScroll",
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Reserve,
         };
         leftScroll.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         leftScroll.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
         leftScroll.FollowFocus = true;
         root.AddChild(leftScroll);
+        var bar = leftScroll.GetVScrollBar();
+        var width = LauncherViewLayoutMetrics.ScaleInt(5, scale);
+        bar.CustomMinimumSize = new Vector2(width, 0);
+        var track = new StyleBoxEmpty { ContentMarginRight = width };
+        bar.AddThemeStyleboxOverride("scroll", track);
+        bar.AddThemeStyleboxOverride("scroll_focus", track);
+        foreach (var state in new[] { "grabber", "grabber_highlight", "grabber_pressed" })
+        {
+            var tint = state == "grabber" ? new Color("#566579") : LauncherComponentTheme.TextSecondary;
+            bar.AddThemeStyleboxOverride(state, LauncherStyleBoxes.MakeFilled(tint, width));
+        }
         var leftFrame = new MarginContainer();
+        // The track and gap have a matching inset on the left. Content stays
+        // centred even when a refresh first makes the page scrollable.
+        leftFrame.AddThemeConstantOverride("margin_left", width * 2);
+        leftFrame.AddThemeConstantOverride("margin_right", width);
+        leftFrame.AddThemeConstantOverride("margin_bottom", ScrollClearance(scale));
         leftFrame.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         leftFrame.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
         leftScroll.AddChild(leftFrame);
@@ -212,7 +229,6 @@ internal sealed partial class LauncherView
         var status = BuildPrimaryStatus(profile);
         left.AddChild(status.Capsule);
         var secondaryStatus = BuildSecondaryStatusBanner(profile);
-        left.AddChild(secondaryStatus.Banner);
         var firstRunGuide = BuildFirstRunGuide(scale, profile.Compact);
         var homeSections = new VBoxContainer
         {
@@ -238,7 +254,7 @@ internal sealed partial class LauncherView
             left.AddChild(compactDiagnosticsHost);
         }
 
-        return new LauncherViewPrimaryColumn(status.Phase, status.Message, status.Capsule, secondaryStatus.Banner, secondaryStatus.Severity, secondaryStatus.Message, secondaryStatus.Accent, status.CompactDetailButton, status.CompactDetailCue, status.Accent, workflowStepNumberLabels, workflowStepLabels, workflowStepDetailLabels, workflowStepAccents, workflowStepButtons, compactStickyTaskHeader, compactWorkflowStrip, compactCurrentTaskButton, primaryBody.PrimaryScroll, homeSections, firstRunGuide, login, code, download, actions, compactDiagnosticsHost);
+        return new LauncherViewPrimaryColumn(status.Phase, status.Message, status.Capsule, secondaryStatus.Banner, secondaryStatus.Severity, secondaryStatus.Message, secondaryStatus.Accent, status.CompactDetailButton, status.Accent, workflowStepNumberLabels, workflowStepLabels, workflowStepDetailLabels, workflowStepAccents, workflowStepButtons, compactStickyTaskHeader, compactWorkflowStrip, compactCurrentTaskButton, primaryBody.PrimaryScroll, homeSections, firstRunGuide, login, code, download, actions, compactDiagnosticsHost);
     }
 
     private static LauncherViewPrimaryStatus BuildPrimaryStatus(LauncherLayoutProfile profile)
@@ -256,15 +272,10 @@ internal sealed partial class LauncherView
         var statusAccent = new ColorRect();
         statusAccent.Color = LauncherPortalStatusFormatter.ColorFor(initialSeverity);
         var statusCapsule = BuildStatusCapsule(statusPhaseLabel, statusLabel, statusAccent, profile);
-        return new LauncherViewPrimaryStatus(statusPhaseLabel, statusLabel, statusAccent, statusCapsule.Capsule, statusCapsule.CompactDetailButton, statusCapsule.CompactDetailCue);
+        return new LauncherViewPrimaryStatus(statusPhaseLabel, statusLabel, statusAccent, statusCapsule.Capsule, statusCapsule.CompactDetailButton);
     }
 
-    private const int CompactBottomScrollSpacerHeight = 180;
-    private static Control BuildCompactBottomScrollSpacer(float scale) => new Control
-    {
-        CustomMinimumSize = new Vector2(0, LauncherViewLayoutMetrics.ScaleInt(CompactBottomScrollSpacerHeight, scale)),
-        MouseFilter = Control.MouseFilterEnum.Ignore,
-    };
+    private static int ScrollClearance(float scale) => LauncherViewLayoutMetrics.ScaleInt(40, scale);
 }
 
 internal readonly struct LauncherViewPrimaryBody
@@ -281,7 +292,7 @@ internal readonly struct LauncherViewPrimaryBody
 
 internal readonly struct LauncherViewPrimaryColumn
 {
-    internal LauncherViewPrimaryColumn(StyledLabel statusPhase, StyledLabel status, Control statusCapsule, Control secondaryStatusBanner, StyledLabel secondaryStatusSeverity, StyledLabel secondaryStatusMessage, ColorRect secondaryStatusAccent, Button compactStatusDetailsButton, StyledLabel compactStatusDetailsCue, ColorRect statusAccent, StyledLabel[] workflowStepNumberLabels, StyledLabel[] workflowStepLabels, StyledLabel[] workflowStepDetailLabels, ColorRect[] workflowStepAccents, Button[] workflowStepButtons, GridContainer compactStickyTaskHeader, Control compactWorkflowStrip, Button compactCurrentTaskButton, ScrollContainer primaryScroll, VBoxContainer homeSections, Control firstRunGuide, LoginSection login, CodeSection code, DownloadSection download, ActionSection actions, VBoxContainer compactDiagnosticsHost)
+    internal LauncherViewPrimaryColumn(StyledLabel statusPhase, StyledLabel status, Control statusCapsule, Control secondaryStatusBanner, StyledLabel secondaryStatusSeverity, StyledLabel secondaryStatusMessage, ColorRect secondaryStatusAccent, Button compactStatusDetailsButton, ColorRect statusAccent, StyledLabel[] workflowStepNumberLabels, StyledLabel[] workflowStepLabels, StyledLabel[] workflowStepDetailLabels, ColorRect[] workflowStepAccents, Button[] workflowStepButtons, GridContainer compactStickyTaskHeader, Control compactWorkflowStrip, Button compactCurrentTaskButton, ScrollContainer primaryScroll, VBoxContainer homeSections, Control firstRunGuide, LoginSection login, CodeSection code, DownloadSection download, ActionSection actions, VBoxContainer compactDiagnosticsHost)
     {
         StatusPhase = statusPhase;
         Status = status;
@@ -291,7 +302,6 @@ internal readonly struct LauncherViewPrimaryColumn
         SecondaryStatusMessage = secondaryStatusMessage;
         SecondaryStatusAccent = secondaryStatusAccent;
         CompactStatusDetailsButton = compactStatusDetailsButton;
-        CompactStatusDetailsCue = compactStatusDetailsCue;
         StatusAccent = statusAccent;
         WorkflowStepNumberLabels = workflowStepNumberLabels;
         WorkflowStepLabels = workflowStepLabels;
@@ -319,7 +329,6 @@ internal readonly struct LauncherViewPrimaryColumn
     internal StyledLabel SecondaryStatusMessage { get; }
     internal ColorRect SecondaryStatusAccent { get; }
     internal Button CompactStatusDetailsButton { get; }
-    internal StyledLabel CompactStatusDetailsCue { get; }
     internal ColorRect StatusAccent { get; }
     internal StyledLabel[] WorkflowStepNumberLabels { get; }
     internal StyledLabel[] WorkflowStepLabels { get; }
@@ -341,14 +350,13 @@ internal readonly struct LauncherViewPrimaryColumn
 
 internal readonly struct LauncherViewPrimaryStatus
 {
-    internal LauncherViewPrimaryStatus(StyledLabel phase, StyledLabel message, ColorRect accent, Control capsule, Button compactDetailButton, StyledLabel compactDetailCue)
+    internal LauncherViewPrimaryStatus(StyledLabel phase, StyledLabel message, ColorRect accent, Control capsule, Button compactDetailButton)
     {
         Phase = phase;
         Message = message;
         Accent = accent;
         Capsule = capsule;
         CompactDetailButton = compactDetailButton;
-        CompactDetailCue = compactDetailCue;
     }
 
     internal StyledLabel Phase { get; }
@@ -356,5 +364,4 @@ internal readonly struct LauncherViewPrimaryStatus
     internal ColorRect Accent { get; }
     internal Control Capsule { get; }
     internal Button CompactDetailButton { get; }
-    internal StyledLabel CompactDetailCue { get; }
 }

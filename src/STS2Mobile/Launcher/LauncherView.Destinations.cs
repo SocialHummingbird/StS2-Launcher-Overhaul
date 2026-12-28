@@ -9,17 +9,27 @@ internal sealed partial class LauncherView
     private static readonly Color AndroidCompositionRefreshTintA = new(0, 0, 0, 1f / 255f);
     private static readonly Color AndroidCompositionRefreshTintB = new(0, 0, 0, 2f / 255f);
     internal event Action<LauncherDestination> DestinationSelected;
+    private readonly int[] _scrollPositions = new int[Enum.GetValues<LauncherDestination>().Length];
+    private int _scrollRequest;
     private void WireDestinationNavigation()
     {
         for (var i = 0; i < _destinationButtons.Length; i++)
         {
             var destination = (LauncherDestination)i;
-            _destinationButtons[i].Pressed += () => SelectDestination(destination);
+            _destinationButtons[i].Pressed += () =>
+            {
+                if (destination == _destination)
+                    ScrollToStart();
+                SelectDestination(destination);
+            };
         }
     }
 
     internal void SelectDestination(LauncherDestination destination)
     {
+        bool changed = destination != _destination;
+        if (changed)
+            _scrollPositions[(int)_destination] = PrimaryScroll.ScrollVertical;
         _destination = destination;
         _backdrop.SetVisible(destination == LauncherDestination.Home);
         HomeSections.Visible = destination == LauncherDestination.Home;
@@ -39,24 +49,33 @@ internal sealed partial class LauncherView
             _destinationButtons[i].ButtonPressed = selected;
         }
 
-        PrimaryScroll.ScrollHorizontal = 0;
-        PrimaryScroll.ScrollVertical = 0;
-        PrimaryScroll.UpdateMinimumSize();
-        PrimaryScroll.QueueSort();
-        Callable.From(ResetDestinationScroll).CallDeferred();
+        if (changed)
+            RestoreDestinationScroll();
         RequestAndroidCompositionRefresh();
         DestinationSelected?.Invoke(destination);
     }
 
-    private void ResetDestinationScroll()
+    private void ScrollToStart()
     {
-        PrimaryScroll.ScrollHorizontal = 0;
+        _scrollRequest++;
+        _scrollPositions[(int)_destination] = 0;
         PrimaryScroll.ScrollVertical = 0;
-        // ScrollContainer caches content extents in its minimum-size calculation.
-        // A sort alone can retain the previous destination's scrollbar range.
+    }
+
+    private void RestoreDestinationScroll()
+    {
+        var request = ++_scrollRequest;
+        int offset = _scrollPositions[(int)_destination];
+        // Godot clamps the value to the previous page's range until it sorts
+        // the new content. Never let a delayed restore override a newer tab.
+        PrimaryScroll.ScrollVertical = offset;
         PrimaryScroll.UpdateMinimumSize();
         PrimaryScroll.QueueSort();
-        PrimaryScroll.QueueRedraw();
+        _parent.GetTree().Connect(SceneTree.SignalName.ProcessFrame, Callable.From(() =>
+        {
+            if (request == _scrollRequest && GodotObject.IsInstanceValid(PrimaryScroll))
+                PrimaryScroll.ScrollVertical = offset;
+        }), (uint)GodotObject.ConnectFlags.OneShot);
     }
 
     internal void RequestAndroidCompositionRefresh()
@@ -82,15 +101,17 @@ internal sealed partial class LauncherView
 
     private void ApplyDestinationButtonStyle(Button button, bool selected)
     {
-        LauncherButtonStyles.ApplySupportAction(button, _scale);
         var navigationStyle = LauncherStyleBoxes.MakeFilled(Colors.Transparent, 0);
-        navigationStyle.BorderColor = LauncherComponentTheme.OrangeAccent;
-        int indicator = selected ? LauncherComponentTheme.ScaleInt(_scale, 3) : 0;
-        if (!_wideDashboard)
+        navigationStyle.BorderColor = selected ? LauncherComponentTheme.OrangeAccent : Colors.Transparent;
+        int indicator = LauncherComponentTheme.ScaleInt(_scale, 2);
+        navigationStyle.ContentMarginTop = LauncherComponentTheme.ScaleInt(_scale, 7);
+        navigationStyle.ContentMarginBottom = LauncherComponentTheme.ScaleInt(_scale, 4);
+        if (!_headerNavigation)
             navigationStyle.BorderWidthTop = indicator;
         else
             navigationStyle.BorderWidthBottom = indicator;
         button.AddThemeStyleboxOverride("normal", navigationStyle);
+        button.AddThemeStyleboxOverride("hover", navigationStyle);
         button.AddThemeStyleboxOverride("pressed", navigationStyle);
         button.AddThemeStyleboxOverride("hover_pressed", navigationStyle);
         button.AddThemeColorOverride("icon_normal_color", selected ? LauncherComponentTheme.OrangeAccent : LauncherComponentTheme.TextSecondary);
@@ -98,6 +119,8 @@ internal sealed partial class LauncherView
         button.AddThemeColorOverride("font_color", selected ? LauncherComponentTheme.OrangeAccent : LauncherComponentTheme.TextSecondary);
         button.AddThemeColorOverride("font_hover_color", selected ? LauncherComponentTheme.CyanAccent : LauncherComponentTheme.TextPrimary);
         button.AddThemeColorOverride("font_pressed_color", LauncherComponentTheme.OrangeAccent);
+        button.AddThemeColorOverride("font_hover_pressed_color", LauncherComponentTheme.OrangeAccent);
+        button.AddThemeColorOverride("icon_hover_pressed_color", LauncherComponentTheme.OrangeAccent);
     }
 
     private static readonly string[] CompactWorkflowStepNames =
@@ -205,6 +228,5 @@ internal sealed partial class LauncherView
         }
 
         _compactCurrentTaskTarget = target;
-        _compactScrollAnchorTarget = target;
     }
 }

@@ -10,7 +10,7 @@ internal static class LauncherViewLayoutMetrics
     internal const int LogTitleFontSize = 14;
     internal const int PrimaryColumnMinWidth = 420;
     internal const int CompactPrimaryColumnSeparation = 8;
-    internal const int CompactRootColumnSeparation = 8;
+    internal const int CompactRootColumnSeparation = 6;
     internal const int PrimaryColumnSeparation = 10;
     internal const int RootColumnSeparation = 16;
     internal const string ThemeFontColor = "font_color";

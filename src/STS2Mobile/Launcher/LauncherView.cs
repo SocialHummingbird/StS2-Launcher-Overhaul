@@ -35,7 +35,7 @@ internal sealed partial class LauncherView
     private readonly VBoxContainer _content;
     private readonly HBoxContainer _brandRow;
     private readonly Label _brandTitle;
-    private bool _wideDashboard;
+    private bool _headerNavigation;
     private readonly Label _steamStatus;
     private readonly LauncherBackdrop _backdrop;
     internal Rect2 BrandBounds => _brandMark.GetGlobalRect();
@@ -52,7 +52,6 @@ internal sealed partial class LauncherView
     private readonly StyledLabel _secondaryStatusMessageLabel;
     private readonly ColorRect _secondaryStatusAccent;
     private readonly Button _compactStatusDetailsButton;
-    private readonly StyledLabel _compactStatusDetailsCueLabel;
     private readonly ColorRect _statusAccent;
     private readonly StyledLabel[] _workflowStepNumberLabels;
     private readonly StyledLabel[] _workflowStepLabels;
@@ -63,9 +62,8 @@ internal sealed partial class LauncherView
     private readonly Control _compactWorkflowStrip;
     private readonly Button _compactCurrentTaskButton;
     private readonly MarginContainer _destinationNavigationFrame;
-    private readonly Control _destinationSafeAreaSpacer;
     private readonly Button[] _destinationButtons;
-    private Vector4 _systemSafeAreaInsets = new(-1, -1, -1, -1);
+    private Vector4 _systemSafeAreaInsets;
     private int _androidCompositionRefreshFrames;
     private LauncherDestination _destination;
     private Control _compactCurrentTaskTarget;
@@ -84,7 +82,7 @@ internal sealed partial class LauncherView
         _content = shell.Content;
         _brandRow = header.Row;
         _brandTitle = header.Title;
-        _wideDashboard = !profile.Compact;
+        _headerNavigation = !profile.Compact;
         _brandMark = header.Mark;
         _steamStatus = header.Status;
         shell.Content.AddChild(header.Root);
@@ -100,7 +98,6 @@ internal sealed partial class LauncherView
         _secondaryStatusMessageLabel = primary.SecondaryStatusMessage;
         _secondaryStatusAccent = primary.SecondaryStatusAccent;
         _compactStatusDetailsButton = primary.CompactStatusDetailsButton;
-        _compactStatusDetailsCueLabel = primary.CompactStatusDetailsCue;
         _statusAccent = primary.StatusAccent;
         _workflowStepNumberLabels = primary.WorkflowStepNumberLabels;
         _workflowStepLabels = primary.WorkflowStepLabels;
@@ -127,16 +124,8 @@ internal sealed partial class LauncherView
         if (profile.Compact)
             shell.Content.AddChild(navigation.Root);
         _destinationNavigationFrame = navigation.Root;
-        _destinationSafeAreaSpacer = OperatingSystem.IsAndroid() ? new Control
-        {
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        }
-
-        : null;
-        if (_destinationSafeAreaSpacer is not null)
-            shell.Content.AddChild(_destinationSafeAreaSpacer);
         _destinationButtons = navigation.Buttons;
-        UpdateDashboardLayout(profile.ViewportSize);
+        UpdateDashboardLayout(profile);
         UpdateSystemInsets();
         WireDestinationNavigation();
         SelectDestination(LauncherDestination.Home);
@@ -189,6 +178,7 @@ internal sealed partial class LauncherView
         SetCompactWorkflowStep(CompactWorkflowStep.SignIn);
         SetCompactCurrentTask("Start here", FirstRunGuide, "Setup guide");
         Actions.HideAll();
+        UpdateStatusVisibility();
         ScrollCompactPrimaryTo(FirstRunGuide);
     }
 
@@ -200,6 +190,7 @@ internal sealed partial class LauncherView
         SetCompactWorkflowStep(CompactWorkflowStep.Play);
         SetCompactCurrentTask("Retry", Actions.RetryScrollTarget, "Restart safely");
         Actions.ShowRetry();
+        UpdateStatusVisibility();
         ScrollCompactPrimaryTo(Actions.RetryScrollTarget);
     }
 
@@ -212,6 +203,7 @@ internal sealed partial class LauncherView
         SetCompactReadyInstallSectionVisible(false);
         SetCompactWorkflowStep(CompactWorkflowStep.Play);
         Actions.ShowLaunch(launchText, showUpdate);
+        UpdateStatusVisibility();
         SetCompactCurrentTask("Play", Actions.ReadyScrollTarget, "Ready");
         ScrollCompactPrimaryTo(Actions.ReadyScrollTarget);
     }
@@ -318,6 +310,7 @@ internal sealed partial class LauncherView
         Code.Visible = false;
         Download.Visible = false;
         Actions.HideAll();
+        UpdateStatusVisibility();
     }
 
     internal void ShowDownloadAction(string buttonText)
@@ -372,9 +365,9 @@ internal sealed partial class LauncherView
 
     private void ScrollCompactPrimaryTo(Control target)
     {
-        if (!_profile.Compact || !GodotObject.IsInstanceValid(target))
+        if (!GodotObject.IsInstanceValid(target) || target == _compactScrollAnchorTarget)
             return;
         _compactScrollAnchorTarget = target;
-        PrimaryScroll.ScrollVertical = 0;
+        ScrollToStart();
     }
 }

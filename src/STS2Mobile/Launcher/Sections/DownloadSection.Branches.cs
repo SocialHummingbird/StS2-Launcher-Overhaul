@@ -99,6 +99,9 @@ internal sealed partial class DownloadSection
         }
 
         if (_compactSelectedVersionPanel != null)
+        {
             _compactSelectedVersionPanel.Visible = _compact;
+            _compactSelectedVersionPanel.AccessibilityDescription = SteamGameBranch.DisplayName(_gameBranch);
+        }
     }
 }

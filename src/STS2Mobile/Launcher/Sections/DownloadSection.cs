@@ -11,9 +11,6 @@ internal sealed partial class DownloadSection : VBoxContainer
     private const string DefaultDownloadButtonText = "Download Game Files";
     private const int CompactSelectedVersionBranchLimit = 18;
     private const int CompactSelectedVersionStackedBranchLimit = 28;
-    private const int CompactVersionHelpBranchLimit = 22;
-    private const int CompactVersionHelpStackedBranchLimit = 30;
-    private const int CompactVersionHelpHeight = 54;
     private const int CompactVersionHelpFontSize = LauncherSectionMetrics.CompactVersionSummaryFontSize;
     private const string CompactVersionActionBodyName = "CompactVersionActionBody";
     private const string CompactVersionActionTitleName = "CompactVersionActionTitle";
@@ -34,7 +31,9 @@ internal sealed partial class DownloadSection : VBoxContainer
     internal event Action RefreshGameVersionsRequested;
     private readonly OptionButton _branchDropdown;
     private readonly Button _refreshBranchesButton;
-    private readonly Container _compactVersionControlsRow;
+    private readonly BoxContainer _compactInstallRow;
+    private readonly BoxContainer _compactProgressRow;
+    private readonly BoxContainer _compactVersionControlsRow;
     private readonly Label _branchHelpLabel;
     private readonly Button _branchDetailsToggle;
     private readonly Button _compactSelectedVersionPanel;
@@ -47,7 +46,7 @@ internal sealed partial class DownloadSection : VBoxContainer
     private IReadOnlyList<LauncherBranchCatalog.BranchOption> _availableBranches = Array.Empty<LauncherBranchCatalog.BranchOption>();
     private readonly float _scale;
     private readonly bool _compact;
-    private readonly bool _compactStackedActionRows;
+    private bool _compactStackedActionRows;
     private bool _branchDetailsExpanded;
     private bool _pausePending;
     private string _gameBranch = SteamGameBranch.Public;
@@ -57,14 +56,24 @@ internal sealed partial class DownloadSection : VBoxContainer
         _compact = compact;
         _compactStackedActionRows = compact && compactStackedActionRows;
         LauncherSectionSetup.ConfigureHiddenSection(this, scale, "Game Install", "Choose the Steam branch, download files, and keep separate installs isolated.", LauncherComponentTheme.CyanAccent, compact, "Local files");
+        Container install = this;
+        Container progress = this;
+        if (compact)
+        {
+            install = _compactInstallRow = BuildCompactRow(scale, _compactStackedActionRows);
+            progress = _compactProgressRow = BuildCompactRow(scale, _compactStackedActionRows);
+            progress.Visible = false;
+            AddChild(install);
+            AddChild(progress);
+        }
         _branchDetailsToggle = BuildBranchDetailsToggle(scale, compact);
         AddChild(_branchDetailsToggle);
         _compactSelectedVersionPanel = BuildCompactSelectedVersionPanel(scale, compact);
-        AddChild(_compactSelectedVersionPanel);
+        install.AddChild(_compactSelectedVersionPanel);
         _compactSelectedVersionLabel = BuildCompactSelectedVersionLabel(scale, compact);
         _compactSelectedVersionPanel.AddChild(_compactSelectedVersionLabel);
         _branchDropdown = BuildBranchDropdown(scale, compact);
-        _compactVersionControlsRow = compact ? BuildCompactVersionControlsRow(scale, _compactStackedActionRows) : null;
+        _compactVersionControlsRow = compact ? BuildCompactRow(scale, _compactStackedActionRows) : null;
         AddBranchDropdownToLayout();
         _refreshBranchesButton = BuildRefreshBranchesButton(scale, compact);
         AddRefreshBranchesButtonToLayout();
@@ -72,12 +81,25 @@ internal sealed partial class DownloadSection : VBoxContainer
         AddChild(_branchHelpLabel);
         SetGameBranch(_gameBranch);
         _downloadButton = BuildDownloadButton(scale, compact);
-        AddChild(_downloadButton);
-        MoveCompactPrimaryInstallControlsBeforeVersionDetails();
+        _downloadButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        install.AddChild(_downloadButton);
         _progressBar = BuildProgressBar(scale, compact);
-        AddChild(_progressBar);
         _progressLabel = BuildProgressLabel(scale, compact);
-        AddChild(_progressLabel);
+        if (compact)
+        {
+            _progressLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            _progressLabel.SizeFlagsStretchRatio = 2.2f;
+            _progressBar.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            _progressBar.SizeFlagsStretchRatio = 0.8f;
+            _progressBar.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            progress.AddChild(_progressLabel);
+            progress.AddChild(_progressBar);
+        }
+        else
+        {
+            progress.AddChild(_progressBar);
+            progress.AddChild(_progressLabel);
+        }
         _pauseButton = new StyledButton("Pause download", scale,
             fontSize: LauncherSectionMetrics.SecondaryButtonFontSize,
             height: LauncherSectionMetrics.SecondaryButtonHeight);
@@ -85,8 +107,9 @@ internal sealed partial class DownloadSection : VBoxContainer
         LauncherButtonStyles.ApplySupportAction(_pauseButton, scale);
         _pauseButton.Visible = false;
         _pauseButton.Pressed += () => PauseRequested?.Invoke();
-        AddChild(_pauseButton);
-        MoveCompactProgressControlsNearPrimaryAction();
+        _pauseButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _pauseButton.SizeFlagsStretchRatio = 1.2f;
+        progress.AddChild(_pauseButton);
     }
 
     internal void SetButtonDisabled(bool disabled) => _downloadButton.Disabled = disabled;
@@ -150,6 +173,8 @@ internal sealed partial class DownloadSection : VBoxContainer
 
     internal void HideProgress()
     {
+        if (_compact)
+            _compactProgressRow.Visible = false;
         _progressBar.Visible = false;
         _progressLabel.Visible = false;
         _pauseButton.Visible = false;
@@ -179,12 +204,16 @@ internal sealed partial class DownloadSection : VBoxContainer
             ApplyBranchControlVisibility();
             UpdateBranchHelpText();
             _compactSelectedVersionPanel.Disabled = true;
+            _compactProgressRow.Visible = true;
         }
 
         _progressBar.Visible = true;
         _progressBar.Value = pct;
+        // The compact action already describes the pause. Leave the latest
+        // byte counts in place while Steam finishes its outstanding requests.
+        if (!_compact || !_pausePending || !_progressLabel.Visible)
+            _progressLabel.Text = _compact ? CompactDownloadProgressText(text) : text;
         _progressLabel.Visible = true;
-        _progressLabel.Text = _compact ? CompactDownloadProgressText(text) : text;
         if (_compact)
         {
             SetCompactDownloadButtonText(_downloadButton, _pausePending

@@ -10,14 +10,14 @@ internal sealed partial class LoginSection
     {
         var compactAndroid = compact && OperatingSystem.IsAndroid();
         var label = new StyledLabel(
-            CredentialHelpText(compact),
+            compactAndroid
+                ? "Use your password manager or enter your details. The launcher never stores your password."
+                : "The launcher never stores your Steam password.",
             scale,
             fontSize: LauncherSectionMetrics.ProgressFontSize,
             align: HorizontalAlignment.Left
         );
-        label.AutowrapMode = compactAndroid
-            ? TextServer.AutowrapMode.WordSmart
-            : TextServer.AutowrapMode.WordSmart;
+        label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         label.ClipText = false;
         label.VerticalAlignment = VerticalAlignment.Center;
         label.CustomMinimumSize = new Vector2(
@@ -31,15 +31,5 @@ internal sealed partial class LoginSection
             LauncherComponentTheme.TextSecondary
         );
         return label;
-    }
-
-    private static string CredentialHelpText(bool compact)
-    {
-        if (!OperatingSystem.IsAndroid())
-            return "Use the visible Steam fields above. StS2 Launcher does not store your Steam password.";
-
-        return compact
-            ? "Password manager can appear.\nSteam password is not stored."
-            : "Use the integrated Steam login panel. Android/Samsung/Google password suggestions may appear there; StS2 Launcher does not store your Steam password.";
     }
 }
